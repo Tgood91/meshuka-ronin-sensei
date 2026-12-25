@@ -1,33 +1,41 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
-/// @title SenseiCoordinator
-/// @notice First ACP coordinator for Meshuka and Ronin.
-///         Sensei records an epoch-review request. Ronin is the scheduled
-///         stablecoin follower that produces the epoch record. Meshuka is the
-///         ACP / ERC-8183 evaluator that judges a submitted record.
-///
-///         Sensei does not complete or reject jobs, does not execute swaps,
-///         and is not an ERC-8004 identity NFT.
-///
-///         Nothing here is deployed.
-contract SenseiCoordinator {
-    enum ReviewStatus {
-        None,
-        Requested,
-        Submitted,
-        Closed
-    }
+import {IERC8183Client, ISenseiPaymentToken} from "./interfaces/IERC8183Client.sol";
 
-    struct Review {
-        uint256 id;
+/// @title SenseiCoordinator
+/// @notice Sensei is the ACP / ERC-8183 client that joins Ronin and Meshuka.
+///
+///         After a Ronin epoch, Sensei opens a job on the ERC-8183 kernel whose
+///         deliverable is that epoch record:
+///           client    = Sensei (this contract, because it calls createJob)
+///           provider  = the configured Ronin address
+///           evaluator = the configured Meshuka evaluator
+///
+///         Sensei stores the expected epoch, chain id, and epoch-record hash for
+///         each job it opens, so the deliverable Ronin submits on the kernel can
+///         be checked against the expected record.
+///
+///         Sensei never completes a job and never rejects a submitted job.
+///         Only the evaluator (Meshuka) may complete or reject a submitted job.
+///         Sensei may reject a job only while it is still Open, matching the
+///         kernel's client rule.
+///
+///         The earlier off-kernel review record (request / submit / close) is
+///         replaced by this job flow. The kernel job is now the review.
+///
+///         Sensei is not an ERC-8004 identity NFT. Swaps and broadcasts stay
+///         disabled. Nothing here is deployed.
+contract SenseiCoordinator {
+    struct EpochJob {
+        uint256 jobId;
         uint256 epoch;
         uint256 chainId;
         bytes32 recordHash;
-        address requester;
+        address provider;
         address evaluator;
-        ReviewStatus status;
-        uint64 requestedAt;
+        address requester;
+        uint64 openedAt;
     }
 
     uint256 public constant BASE_CHAIN_ID = 8453;
@@ -35,38 +43,65 @@ contract SenseiCoordinator {
     uint256 public constant BNB_CHAIN_ID = 56;
     uint256 public constant EPOCHS_PER_DAY = 6;
     uint256 public constant BASE_SWAP_SIZE_CENTS = 10;
+    uint256 public constant DEFAULT_JOB_DURATION = 1 days;
 
     bool public constant SWAPS_ENABLED = false;
     bool public constant BROADCAST_ENABLED = false;
 
     address public owner;
+    IERC8183Client public kernel;
+    address public roninProvider;
     address public meshukaEvaluator;
-    uint256 public nextReviewId = 1;
+    /// @notice Optional ERC-8183 hook passed to createJob (for example Meshuka's verdict hook).
+    address public jobHook;
+    /// @notice Optional escrow token. Only the mock USDC is used, and only in tests.
+    ISenseiPaymentToken public paymentToken;
 
-    mapping(uint256 => Review) private _reviews;
+    mapping(uint256 => EpochJob) private _epochJobs;
+    /// @notice Job id opened for keccak256(epoch, chainId, recordHash), or 0.
+    mapping(bytes32 => uint256) public jobForRecord;
 
+    event KernelSet(address indexed kernel);
+    event RoninProviderSet(address indexed provider);
     event MeshukaEvaluatorSet(address indexed evaluator);
-    event EpochReviewRequested(
-        uint256 indexed reviewId,
+    event JobHookSet(address indexed hook);
+    event PaymentTokenSet(address indexed token);
+    event EpochJobOpened(
+        uint256 indexed jobId,
         uint256 indexed epoch,
         uint256 chainId,
         bytes32 recordHash,
-        address indexed requester
+        address indexed provider,
+        address evaluator
     );
-    event EpochRecordSubmitted(uint256 indexed reviewId, bytes32 recordHash, address indexed provider);
-    event EpochReviewClosed(uint256 indexed reviewId);
+    event EpochJobFunded(uint256 indexed jobId, uint256 budget);
+    event OpenEpochJobRejected(uint256 indexed jobId, bytes32 reason);
 
     error NotOwner();
     error ZeroAddress();
     error BadEpoch();
     error BadChain();
     error EmptyRecord();
-    error UnknownReview();
-    error BadStatus();
+    error KernelUnset();
+    error ProviderUnset();
     error EvaluatorUnset();
+    error PaymentTokenUnset();
+    error ZeroBudget();
+    error DuplicateRecord(uint256 existingJobId);
+    error UnknownJob();
+    error NotOpen();
+    error TokenCallFailed();
 
-    constructor(address meshukaEvaluator_) {
+    constructor(address kernel_, address roninProvider_, address meshukaEvaluator_) {
         owner = msg.sender;
+        if (kernel_ != address(0)) {
+            kernel = IERC8183Client(kernel_);
+            emit KernelSet(kernel_);
+        }
+        if (roninProvider_ != address(0)) {
+            roninProvider = roninProvider_;
+            emit RoninProviderSet(roninProvider_);
+        }
         if (meshukaEvaluator_ != address(0)) {
             meshukaEvaluator = meshukaEvaluator_;
             emit MeshukaEvaluatorSet(meshukaEvaluator_);
@@ -78,58 +113,165 @@ contract SenseiCoordinator {
         _;
     }
 
+    function setKernel(address kernel_) external onlyOwner {
+        if (kernel_ == address(0)) revert ZeroAddress();
+        kernel = IERC8183Client(kernel_);
+        emit KernelSet(kernel_);
+    }
+
+    function setRoninProvider(address provider) external onlyOwner {
+        if (provider == address(0)) revert ZeroAddress();
+        roninProvider = provider;
+        emit RoninProviderSet(provider);
+    }
+
     function setMeshukaEvaluator(address evaluator) external onlyOwner {
         if (evaluator == address(0)) revert ZeroAddress();
         meshukaEvaluator = evaluator;
         emit MeshukaEvaluatorSet(evaluator);
     }
 
-    /// @notice Open an ACP review request for one Ronin epoch record.
+    function setJobHook(address hook) external onlyOwner {
+        jobHook = hook;
+        emit JobHookSet(hook);
+    }
+
+    function setPaymentToken(address token) external onlyOwner {
+        if (token == address(0)) revert ZeroAddress();
+        paymentToken = ISenseiPaymentToken(token);
+        emit PaymentTokenSet(token);
+    }
+
+    /// @notice Open an ERC-8183 job for one Ronin epoch record, expiring after DEFAULT_JOB_DURATION.
+    function openEpochJob(uint256 epoch, uint256 chainId, bytes32 recordHash) external returns (uint256 jobId) {
+        return _openEpochJob(epoch, chainId, recordHash, block.timestamp + DEFAULT_JOB_DURATION);
+    }
+
+    /// @notice Open an ERC-8183 job for one Ronin epoch record with an explicit expiry.
     /// @dev Epochs are 1 through 6. Chains are Base, Monad, and BNB Chain.
-    function requestEpochReview(uint256 epoch, uint256 chainId, bytes32 recordHash) external returns (uint256 reviewId) {
+    ///      The same epoch, chain, and record hash can be opened only once.
+    function openEpochJob(uint256 epoch, uint256 chainId, bytes32 recordHash, uint256 expiredAt)
+        external
+        returns (uint256 jobId)
+    {
+        return _openEpochJob(epoch, chainId, recordHash, expiredAt);
+    }
+
+    function _openEpochJob(uint256 epoch, uint256 chainId, bytes32 recordHash, uint256 expiredAt)
+        internal
+        onlyOwner
+        returns (uint256 jobId)
+    {
+        if (address(kernel) == address(0)) revert KernelUnset();
+        if (roninProvider == address(0)) revert ProviderUnset();
         if (meshukaEvaluator == address(0)) revert EvaluatorUnset();
         if (epoch == 0 || epoch > EPOCHS_PER_DAY) revert BadEpoch();
         if (chainId != BASE_CHAIN_ID && chainId != MONAD_CHAIN_ID && chainId != BNB_CHAIN_ID) revert BadChain();
         if (recordHash == bytes32(0)) revert EmptyRecord();
 
-        reviewId = nextReviewId++;
-        _reviews[reviewId] = Review({
-            id: reviewId,
+        bytes32 key = recordKey(epoch, chainId, recordHash);
+        uint256 existing = jobForRecord[key];
+        if (existing != 0) revert DuplicateRecord(existing);
+
+        jobId = kernel.createJob(
+            roninProvider,
+            meshukaEvaluator,
+            expiredAt,
+            string.concat(
+                "Sensei epoch review: epoch ",
+                _toString(epoch),
+                ", chain ",
+                _toString(chainId),
+                ", record ",
+                _toHex(recordHash)
+            ),
+            jobHook
+        );
+
+        jobForRecord[key] = jobId;
+        _epochJobs[jobId] = EpochJob({
+            jobId: jobId,
             epoch: epoch,
             chainId: chainId,
             recordHash: recordHash,
-            requester: msg.sender,
+            provider: roninProvider,
             evaluator: meshukaEvaluator,
-            status: ReviewStatus.Requested,
-            requestedAt: uint64(block.timestamp)
+            requester: msg.sender,
+            openedAt: uint64(block.timestamp)
         });
-        emit EpochReviewRequested(reviewId, epoch, chainId, recordHash, msg.sender);
+
+        emit EpochJobOpened(jobId, epoch, chainId, recordHash, roninProvider, meshukaEvaluator);
     }
 
-    /// @notice Provider submits the epoch record hash for a requested review.
-    function submitEpochRecord(uint256 reviewId, bytes32 recordHash) external {
-        Review storage review = _reviews[reviewId];
-        if (review.status == ReviewStatus.None) revert UnknownReview();
-        if (review.status != ReviewStatus.Requested) revert BadStatus();
-        if (recordHash == bytes32(0)) revert EmptyRecord();
-        review.recordHash = recordHash;
-        review.status = ReviewStatus.Submitted;
-        emit EpochRecordSubmitted(reviewId, recordHash, msg.sender);
+    /// @notice As the job client, set the budget and fund an Open epoch job.
+    /// @dev The escrow token is pulled from Sensei, so Sensei must hold it.
+    ///      Only the mock USDC is used for this, and only inside tests.
+    function fundEpochJob(uint256 jobId, uint256 budget) external onlyOwner {
+        if (_epochJobs[jobId].jobId == 0) revert UnknownJob();
+        if (address(paymentToken) == address(0)) revert PaymentTokenUnset();
+        if (budget == 0) revert ZeroBudget();
+
+        kernel.setBudget(jobId, budget, "");
+        if (!paymentToken.approve(address(kernel), budget)) revert TokenCallFailed();
+        kernel.fund(jobId, budget, "");
+        emit EpochJobFunded(jobId, budget);
     }
 
-    /// @notice Close a submitted review after Meshuka has judged it off this contract.
-    /// @dev Sensei does not call complete or reject. That stays with the evaluator.
-    function closeReview(uint256 reviewId) external onlyOwner {
-        Review storage review = _reviews[reviewId];
-        if (review.status == ReviewStatus.None) revert UnknownReview();
-        if (review.status != ReviewStatus.Submitted) revert BadStatus();
-        review.status = ReviewStatus.Closed;
-        emit EpochReviewClosed(reviewId);
+    /// @notice As the job client, reject an epoch job that is still Open.
+    /// @dev Reverts once the job is Funded or Submitted. After that only the
+    ///      evaluator may reject, and only the evaluator may complete.
+    function rejectOpenEpochJob(uint256 jobId, bytes32 reason) external onlyOwner {
+        if (_epochJobs[jobId].jobId == 0) revert UnknownJob();
+        if (kernel.getJob(jobId).status != IERC8183Client.JobStatus.Open) revert NotOpen();
+        kernel.reject(jobId, reason, "");
+        emit OpenEpochJobRejected(jobId, reason);
     }
 
-    function getReview(uint256 reviewId) external view returns (Review memory) {
-        Review memory review = _reviews[reviewId];
-        if (review.status == ReviewStatus.None) revert UnknownReview();
-        return review;
+    function getEpochJob(uint256 jobId) external view returns (EpochJob memory epochJob) {
+        epochJob = _epochJobs[jobId];
+        if (epochJob.jobId == 0) revert UnknownJob();
+    }
+
+    /// @notice Current kernel status of an epoch job Sensei opened.
+    function jobStatus(uint256 jobId) external view returns (IERC8183Client.JobStatus) {
+        if (_epochJobs[jobId].jobId == 0) revert UnknownJob();
+        return kernel.getJob(jobId).status;
+    }
+
+    /// @notice True when the kernel job carries the epoch-record hash Sensei expected.
+    function deliverableMatches(uint256 jobId) external view returns (bool) {
+        EpochJob memory epochJob = _epochJobs[jobId];
+        if (epochJob.jobId == 0) revert UnknownJob();
+        return kernel.getJob(jobId).deliverable == epochJob.recordHash;
+    }
+
+    function recordKey(uint256 epoch, uint256 chainId, bytes32 recordHash) public pure returns (bytes32) {
+        return keccak256(abi.encode(epoch, chainId, recordHash));
+    }
+
+    function _toString(uint256 value) internal pure returns (string memory) {
+        if (value == 0) return "0";
+        uint256 digits;
+        for (uint256 v = value; v != 0; v /= 10) digits++;
+        bytes memory buf = new bytes(digits);
+        while (value != 0) {
+            digits--;
+            buf[digits] = bytes1(uint8(48 + (value % 10)));
+            value /= 10;
+        }
+        return string(buf);
+    }
+
+    function _toHex(bytes32 value) internal pure returns (string memory) {
+        bytes16 symbols = "0123456789abcdef";
+        bytes memory buf = new bytes(66);
+        buf[0] = "0";
+        buf[1] = "x";
+        for (uint256 i = 0; i < 32; i++) {
+            uint8 b = uint8(value[i]);
+            buf[2 + i * 2] = symbols[b >> 4];
+            buf[3 + i * 2] = symbols[b & 0x0f];
+        }
+        return string(buf);
     }
 }

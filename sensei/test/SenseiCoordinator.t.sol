@@ -3,79 +3,298 @@ pragma solidity ^0.8.28;
 
 import {Test} from "forge-std/Test.sol";
 import {SenseiCoordinator} from "../src/SenseiCoordinator.sol";
+import {IERC8183Client} from "../src/interfaces/IERC8183Client.sol";
+import {MockERC8183} from "./mocks/MockERC8183.sol";
+import {MockUSDC} from "./mocks/MockUSDC.sol";
+import {IERC8183} from "./mocks/IERC8183.sol";
 
 contract SenseiCoordinatorTest is Test {
+    MockUSDC usdc;
+    MockERC8183 kernel;
     SenseiCoordinator sensei;
+
+    address owner = address(this);
+    address ronin = address(0xA11CE);
     address meshuka = address(0xBEEF);
-    address provider = address(0xA11CE);
+    address stranger = address(0xBAD);
+
+    bytes32 constant RECORD = keccak256("ronin-epoch-1-base-record");
+    uint256 constant BUDGET = 1_000_000; // 1 mock USDC
 
     function setUp() public {
-        sensei = new SenseiCoordinator(meshuka);
+        usdc = new MockUSDC();
+        kernel = new MockERC8183(usdc);
+        sensei = new SenseiCoordinator(address(kernel), ronin, meshuka);
+        sensei.setPaymentToken(address(usdc));
+    }
+
+    function _openFunded(uint256 epoch, uint256 chainId, bytes32 record) internal returns (uint256 jobId) {
+        jobId = sensei.openEpochJob(epoch, chainId, record);
+        usdc.mint(address(sensei), BUDGET);
+        sensei.fundEpochJob(jobId, BUDGET);
     }
 
     function test_rolesStaySeparate() public view {
+        assertEq(address(sensei.kernel()), address(kernel));
+        assertEq(sensei.roninProvider(), ronin);
         assertEq(sensei.meshukaEvaluator(), meshuka);
+        assertEq(sensei.owner(), owner);
         assertEq(sensei.SWAPS_ENABLED(), false);
         assertEq(sensei.BROADCAST_ENABLED(), false);
         assertEq(sensei.BASE_SWAP_SIZE_CENTS(), 10);
         assertEq(sensei.EPOCHS_PER_DAY(), 6);
     }
 
-    function test_requestSubmitAndClose() public {
-        bytes32 record = keccak256("epoch-1-base");
-        uint256 id = sensei.requestEpochReview(1, 8453, record);
-        SenseiCoordinator.Review memory review = sensei.getReview(id);
-        assertEq(uint256(review.status), uint256(SenseiCoordinator.ReviewStatus.Requested));
-        assertEq(review.evaluator, meshuka);
-        assertEq(review.chainId, 8453);
+    function test_openEpochJobSetsClientProviderEvaluator() public {
+        uint256 jobId = sensei.openEpochJob(1, 8453, RECORD);
+        IERC8183.Job memory job = kernel.getJob(jobId);
 
-        vm.prank(provider);
-        sensei.submitEpochRecord(id, keccak256("epoch-1-base-submitted"));
-        review = sensei.getReview(id);
-        assertEq(uint256(review.status), uint256(SenseiCoordinator.ReviewStatus.Submitted));
+        assertEq(job.client, address(sensei));
+        assertEq(job.provider, ronin);
+        assertEq(job.evaluator, meshuka);
+        assertEq(uint256(job.status), uint256(IERC8183.JobStatus.Open));
+        assertEq(job.expiredAt, block.timestamp + sensei.DEFAULT_JOB_DURATION());
 
-        sensei.closeReview(id);
-        review = sensei.getReview(id);
-        assertEq(uint256(review.status), uint256(SenseiCoordinator.ReviewStatus.Closed));
+        SenseiCoordinator.EpochJob memory stored = sensei.getEpochJob(jobId);
+        assertEq(stored.jobId, jobId);
+        assertEq(stored.epoch, 1);
+        assertEq(stored.chainId, 8453);
+        assertEq(stored.recordHash, RECORD);
+        assertEq(stored.provider, ronin);
+        assertEq(stored.evaluator, meshuka);
+        assertEq(sensei.jobForRecord(sensei.recordKey(1, 8453, RECORD)), jobId);
+    }
+
+    function test_openWithExplicitExpiryAndHook() public {
+        address hook = address(0xB00C);
+        sensei.setJobHook(hook);
+        uint256 expiry = block.timestamp + 2 hours;
+        uint256 jobId = sensei.openEpochJob(3, 143, RECORD, expiry);
+        IERC8183.Job memory job = kernel.getJob(jobId);
+        assertEq(job.expiredAt, expiry);
+        assertEq(job.hook, hook);
+        assertEq(job.client, address(sensei));
     }
 
     function test_acceptsMonadAndBnb() public {
-        sensei.requestEpochReview(6, 143, keccak256("monad"));
-        sensei.requestEpochReview(2, 56, keccak256("bnb"));
+        uint256 a = sensei.openEpochJob(6, 143, keccak256("monad"));
+        uint256 b = sensei.openEpochJob(2, 56, keccak256("bnb"));
+        assertEq(sensei.getEpochJob(a).chainId, 143);
+        assertEq(sensei.getEpochJob(b).chainId, 56);
+    }
+
+    function test_fundAndProviderSubmitsEpochRecord() public {
+        uint256 jobId = _openFunded(1, 8453, RECORD);
+        IERC8183.Job memory job = kernel.getJob(jobId);
+        assertEq(uint256(job.status), uint256(IERC8183.JobStatus.Funded));
+        assertEq(job.budget, BUDGET);
+        assertEq(usdc.balanceOf(address(kernel)), BUDGET);
+        assertEq(usdc.balanceOf(address(sensei)), 0);
+
+        vm.prank(ronin);
+        kernel.submit(jobId, RECORD, "");
+
+        job = kernel.getJob(jobId);
+        assertEq(uint256(job.status), uint256(IERC8183.JobStatus.Submitted));
+        assertEq(job.deliverable, RECORD);
+        assertTrue(sensei.deliverableMatches(jobId));
+        assertEq(uint256(sensei.jobStatus(jobId)), uint256(IERC8183Client.JobStatus.Submitted));
+    }
+
+    function test_mismatchedDeliverableIsDetected() public {
+        uint256 jobId = _openFunded(1, 8453, RECORD);
+        vm.prank(ronin);
+        kernel.submit(jobId, keccak256("some-other-record"), "");
+        assertFalse(sensei.deliverableMatches(jobId));
+        // Sensei still leaves the verdict to Meshuka: the job stays Submitted.
+        assertEq(uint256(kernel.getJob(jobId).status), uint256(IERC8183.JobStatus.Submitted));
+    }
+
+    function test_onlyRoninCanSubmit() public {
+        uint256 jobId = _openFunded(1, 8453, RECORD);
+        vm.prank(stranger);
+        vm.expectRevert(MockERC8183.Unauthorized.selector);
+        kernel.submit(jobId, RECORD, "");
+
+        vm.expectRevert(MockERC8183.Unauthorized.selector);
+        kernel.submit(jobId, RECORD, "");
+    }
+
+    function test_senseiCannotCompleteSubmittedJob() public {
+        uint256 jobId = _openFunded(1, 8453, RECORD);
+        vm.prank(ronin);
+        kernel.submit(jobId, RECORD, "");
+
+        // Sensei is the client, not the evaluator.
+        vm.prank(address(sensei));
+        vm.expectRevert(MockERC8183.Unauthorized.selector);
+        kernel.complete(jobId, bytes32(0), "");
+
+        // The owner cannot complete through the kernel either.
+        vm.expectRevert(MockERC8183.Unauthorized.selector);
+        kernel.complete(jobId, bytes32(0), "");
+
+        assertEq(uint256(kernel.getJob(jobId).status), uint256(IERC8183.JobStatus.Submitted));
+    }
+
+    function test_senseiHasNoCompleteFunction() public {
+        uint256 jobId = _openFunded(1, 8453, RECORD);
+        vm.prank(ronin);
+        kernel.submit(jobId, RECORD, "");
+
+        (bool okComplete,) = address(sensei).call(abi.encodeWithSignature("complete(uint256,bytes32,bytes)", jobId, bytes32(0), ""));
+        assertFalse(okComplete);
+        (bool okCompleteEpoch,) = address(sensei).call(abi.encodeWithSignature("completeEpochJob(uint256)", jobId));
+        assertFalse(okCompleteEpoch);
+        (bool okReject,) = address(sensei).call(abi.encodeWithSignature("reject(uint256,bytes32,bytes)", jobId, bytes32(0), ""));
+        assertFalse(okReject);
+        assertEq(uint256(kernel.getJob(jobId).status), uint256(IERC8183.JobStatus.Submitted));
+    }
+
+    function test_senseiCannotRejectSubmittedJob() public {
+        uint256 jobId = _openFunded(1, 8453, RECORD);
+        vm.prank(ronin);
+        kernel.submit(jobId, RECORD, "");
+
+        vm.expectRevert(SenseiCoordinator.NotOpen.selector);
+        sensei.rejectOpenEpochJob(jobId, bytes32("no"));
+
+        vm.prank(address(sensei));
+        vm.expectRevert(MockERC8183.Unauthorized.selector);
+        kernel.reject(jobId, bytes32("no"), "");
+
+        assertEq(uint256(kernel.getJob(jobId).status), uint256(IERC8183.JobStatus.Submitted));
+    }
+
+    function test_senseiCannotRejectFundedJob() public {
+        uint256 jobId = _openFunded(1, 8453, RECORD);
+        vm.expectRevert(SenseiCoordinator.NotOpen.selector);
+        sensei.rejectOpenEpochJob(jobId, bytes32("no"));
+
+        vm.prank(address(sensei));
+        vm.expectRevert(MockERC8183.Unauthorized.selector);
+        kernel.reject(jobId, bytes32("no"), "");
+    }
+
+    function test_senseiMayRejectOnlyWhileOpen() public {
+        uint256 jobId = sensei.openEpochJob(1, 8453, RECORD);
+        sensei.rejectOpenEpochJob(jobId, bytes32("cancel"));
+        assertEq(uint256(kernel.getJob(jobId).status), uint256(IERC8183.JobStatus.Rejected));
+    }
+
+    function test_evaluatorCompletesSubmittedJob() public {
+        uint256 jobId = _openFunded(1, 8453, RECORD);
+        vm.prank(ronin);
+        kernel.submit(jobId, RECORD, "");
+
+        vm.prank(meshuka);
+        kernel.complete(jobId, bytes32("ok"), "");
+        assertEq(uint256(kernel.getJob(jobId).status), uint256(IERC8183.JobStatus.Completed));
+        assertEq(usdc.balanceOf(ronin), BUDGET);
+    }
+
+    function test_evaluatorRejectsSubmittedJob() public {
+        uint256 jobId = _openFunded(1, 8453, RECORD);
+        vm.prank(ronin);
+        kernel.submit(jobId, keccak256("wrong"), "");
+
+        vm.prank(meshuka);
+        kernel.reject(jobId, bytes32("mismatch"), "");
+        assertEq(uint256(kernel.getJob(jobId).status), uint256(IERC8183.JobStatus.Rejected));
+        assertEq(usdc.balanceOf(address(sensei)), BUDGET);
     }
 
     function test_rejectsBadEpochChainAndEmptyRecord() public {
         vm.expectRevert(SenseiCoordinator.BadEpoch.selector);
-        sensei.requestEpochReview(0, 8453, keccak256("x"));
+        sensei.openEpochJob(0, 8453, RECORD);
         vm.expectRevert(SenseiCoordinator.BadEpoch.selector);
-        sensei.requestEpochReview(7, 8453, keccak256("x"));
+        sensei.openEpochJob(7, 8453, RECORD);
         vm.expectRevert(SenseiCoordinator.BadChain.selector);
-        sensei.requestEpochReview(1, 1, keccak256("x"));
+        sensei.openEpochJob(1, 1, RECORD);
+        vm.expectRevert(SenseiCoordinator.BadChain.selector);
+        sensei.openEpochJob(1, 84532, RECORD);
         vm.expectRevert(SenseiCoordinator.EmptyRecord.selector);
-        sensei.requestEpochReview(1, 8453, bytes32(0));
+        sensei.openEpochJob(1, 8453, bytes32(0));
+        assertEq(kernel.jobCounter(), 0);
     }
 
-    function test_cannotCloseBeforeSubmit() public {
-        uint256 id = sensei.requestEpochReview(1, 8453, keccak256("x"));
-        vm.expectRevert(SenseiCoordinator.BadStatus.selector);
-        sensei.closeReview(id);
-    }
+    function test_unsetRolesBlockOpening() public {
+        SenseiCoordinator noKernel = new SenseiCoordinator(address(0), ronin, meshuka);
+        vm.expectRevert(SenseiCoordinator.KernelUnset.selector);
+        noKernel.openEpochJob(1, 8453, RECORD);
 
-    function test_onlyOwnerClosesAndSetsEvaluator() public {
-        uint256 id = sensei.requestEpochReview(1, 8453, keccak256("x"));
-        sensei.submitEpochRecord(id, keccak256("y"));
-        vm.prank(provider);
-        vm.expectRevert(SenseiCoordinator.NotOwner.selector);
-        sensei.closeReview(id);
+        SenseiCoordinator noRonin = new SenseiCoordinator(address(kernel), address(0), meshuka);
+        vm.expectRevert(SenseiCoordinator.ProviderUnset.selector);
+        noRonin.openEpochJob(1, 8453, RECORD);
 
-        vm.prank(provider);
-        vm.expectRevert(SenseiCoordinator.NotOwner.selector);
-        sensei.setMeshukaEvaluator(address(0x1234));
-    }
-
-    function test_unsetEvaluatorBlocksRequests() public {
-        SenseiCoordinator blank = new SenseiCoordinator(address(0));
+        SenseiCoordinator noMeshuka = new SenseiCoordinator(address(kernel), ronin, address(0));
         vm.expectRevert(SenseiCoordinator.EvaluatorUnset.selector);
-        blank.requestEpochReview(1, 8453, keccak256("x"));
+        noMeshuka.openEpochJob(1, 8453, RECORD);
+    }
+
+    function test_rolesCanBeSetLater() public {
+        SenseiCoordinator blank = new SenseiCoordinator(address(0), address(0), address(0));
+        blank.setKernel(address(kernel));
+        blank.setRoninProvider(ronin);
+        blank.setMeshukaEvaluator(meshuka);
+        uint256 jobId = blank.openEpochJob(1, 8453, RECORD);
+        IERC8183.Job memory job = kernel.getJob(jobId);
+        assertEq(job.client, address(blank));
+        assertEq(job.provider, ronin);
+        assertEq(job.evaluator, meshuka);
+
+        vm.expectRevert(SenseiCoordinator.ZeroAddress.selector);
+        blank.setRoninProvider(address(0));
+    }
+
+    function test_duplicateEpochChainRecordReverts() public {
+        uint256 jobId = sensei.openEpochJob(1, 8453, RECORD);
+        vm.expectRevert(abi.encodeWithSelector(SenseiCoordinator.DuplicateRecord.selector, jobId));
+        sensei.openEpochJob(1, 8453, RECORD);
+
+        // A different record, epoch, or chain is a different job.
+        sensei.openEpochJob(1, 8453, keccak256("revised"));
+        sensei.openEpochJob(2, 8453, RECORD);
+        sensei.openEpochJob(1, 56, RECORD);
+        assertEq(kernel.jobCounter(), 4);
+    }
+
+    function test_onlyOwnerOpensFundsRejectsAndConfigures() public {
+        vm.startPrank(stranger);
+        vm.expectRevert(SenseiCoordinator.NotOwner.selector);
+        sensei.openEpochJob(1, 8453, RECORD);
+        vm.expectRevert(SenseiCoordinator.NotOwner.selector);
+        sensei.setKernel(address(kernel));
+        vm.expectRevert(SenseiCoordinator.NotOwner.selector);
+        sensei.setRoninProvider(ronin);
+        vm.expectRevert(SenseiCoordinator.NotOwner.selector);
+        sensei.setMeshukaEvaluator(meshuka);
+        vm.stopPrank();
+
+        uint256 jobId = sensei.openEpochJob(1, 8453, RECORD);
+        vm.prank(stranger);
+        vm.expectRevert(SenseiCoordinator.NotOwner.selector);
+        sensei.fundEpochJob(jobId, BUDGET);
+        vm.prank(stranger);
+        vm.expectRevert(SenseiCoordinator.NotOwner.selector);
+        sensei.rejectOpenEpochJob(jobId, bytes32(0));
+    }
+
+    function test_fundRequiresPaymentTokenAndBudget() public {
+        uint256 jobId = sensei.openEpochJob(1, 8453, RECORD);
+        vm.expectRevert(SenseiCoordinator.ZeroBudget.selector);
+        sensei.fundEpochJob(jobId, 0);
+
+        SenseiCoordinator noToken = new SenseiCoordinator(address(kernel), ronin, meshuka);
+        uint256 other = noToken.openEpochJob(2, 8453, RECORD);
+        vm.expectRevert(SenseiCoordinator.PaymentTokenUnset.selector);
+        noToken.fundEpochJob(other, BUDGET);
+    }
+
+    function test_unknownJobReverts() public {
+        vm.expectRevert(SenseiCoordinator.UnknownJob.selector);
+        sensei.getEpochJob(99);
+        vm.expectRevert(SenseiCoordinator.UnknownJob.selector);
+        sensei.deliverableMatches(99);
     }
 }
