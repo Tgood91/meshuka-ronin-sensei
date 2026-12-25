@@ -75,3 +75,5 @@ Ronin swaps stablecoins only, on a four-hour schedule (six epochs per day).
 Six entries are associated with one of those chains but currently show zero supply there: QCAD on Base, SoFiUSD on Monad, and Binance USD, USBD, USDT+, and TerraClassicUSD on BNB Chain.
 
 No swaps were executed and nothing was deployed.
+
+The cron tokens and the resources used to plan a swap are listed in the repository root `README.md`, under "Ronin cron tokens and swap resources".
