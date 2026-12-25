@@ -1,0 +1,16 @@
+peg,symbol,issuer,chains_in_defillama,note,ronin_chains
+GBP,tGBP,BCP Technologies,"Base,BNB",Kept from your list. Also on Ethereum and other chains.,"Base,BNB"
+GBP,GBPm,Mento,Monad,Kept from your list. Crypto-collateralized.,Monad
+USD,USDC,Circle,"Base,Monad,BNB",Your note said Base and Monad. DefiLlama also lists it on BNB.,"Base,Monad,BNB"
+USD,USDT,Tether,"Base,Monad,BNB",Your note said Base and Monad. DefiLlama also lists it on BNB.,"Base,Monad,BNB"
+USD,AUSD,Agora,"Monad,BNB","Your note said Base and Monad. DefiLlama lists Monad and BNB, with zero Base supply in that snapshot. Agora deployments previously listed Base.","Monad,BNB"
+USD,USDe,Ethena,"Base,Monad,BNB",Your note said Base and Monad. DefiLlama also lists it on BNB.,"Base,Monad,BNB"
+USD,USDS,Sky,Base,Matches your note.,Base
+USD,DAI,Sky,BNB,"Added for Base and BNB at your request. DefiLlama lists DAI on BNB, not on Base. DAI+ is the DAI-like token DefiLlama lists on Base.","Base,BNB"
+USD,RLUSD,Ripple,Base,On Base in the DefiLlama snapshot.,Base
+USD,USDG,Global Dollar,none of the three,"Not listed by DefiLlama on Monad, Base, or BNB.",none of the three
+USD,OUSD,Open USD,Base,Matches your note.,Base
+CAD,CADD,Tetra Digital,Base,"Base only among Monad, Base, and BNB. Also exists on Ethereum, Tempo, and Solana.",Base
+CAD,CADm,Mento,Celo,"Not listed on Monad, Base, or BNB. DefiLlama lists Celo.",Celo
+USD,MUSD,MetaMask,"Monad,BNB",Added to the Monad list at your request. DefiLlama lists MetaMask USD on Monad and BNB.,Monad
+USD,USDAT,Saturn,"Monad,BNB",Added at your request as USDati or Saturn USD. DefiLlama lists Saturn Dollar (USDAT) on Monad and BNB.,"Monad,BNB"

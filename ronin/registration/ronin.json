@@ -1,0 +1,61 @@
+{
+  "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  "name": "Ronin",
+  "description": "Ronin is a cron-job flow follower that swaps only stablecoins at fixed intervals: every four hours, which is six epochs per day. It swaps stablecoins only, including Canadian, US, British, and other fiat stablecoins, such as AUSD on Base and Monad. This file is the local ERC-8004 registration for the Ronin identity NFT. It is not hosted, and this NFT is not the Meshuka evaluator.",
+  "image": "placeholder:ronin-image-not-hosted",
+  "services": [
+    {
+      "name": "cron",
+      "endpoint": "local:ronin-cron-not-hosted",
+      "version": "4h",
+      "description": "Fixed schedule: every four hours, six epochs per day. Stablecoin-only swaps. This registration does not execute swaps."
+    }
+  ],
+  "schedule": {
+    "interval": "4 hours",
+    "epochsPerDay": 6,
+    "kind": "cron-job flow follower"
+  },
+  "assetPolicy": {
+    "swaps": "stablecoins only",
+    "includes": [
+      "Canadian fiat stablecoins",
+      "US fiat stablecoins",
+      "British fiat stablecoins",
+      "other fiat stablecoins"
+    ],
+    "examples": [
+      {
+        "symbol": "AUSD",
+        "name": "Agora USD",
+        "chains": [
+          "Base",
+          "Monad"
+        ],
+        "verified": true,
+        "verification": "Agora contract deployments page lists AUSD mainnet deployments on Base and Monad. Token addresses are omitted here on purpose.",
+        "source": "https://docs.agora.finance/developer/contract-deployments"
+      }
+    ],
+    "chains": [
+      "Monad",
+      "Base",
+      "BNB Chain"
+    ],
+    "listFile": "stablecoins/monad-base-bnb.csv",
+    "listSource": "DefiLlama stablecoins API, snapshot 2026-12-25",
+    "listRule": "Every stablecoin DefiLlama associates with Monad, Base, or BNB Chain. Union, not only coins present on all three.",
+    "listCount": 181
+  },
+  "x402Support": false,
+  "active": true,
+  "registrations": [],
+  "registrationNote": "No on-chain registration exists. The identity registry has not been deployed, so agentId and agentRegistry are unset.",
+  "intendedChain": {
+    "name": "Ronin",
+    "namespace": "eip155",
+    "mainnetChainId": 2020,
+    "note": "Intended chain for a future deployment only. Nothing has been deployed or broadcast. Ronin here is both the agent name and the intended EVM chain."
+  },
+  "supportedTrust": []
+}

@@ -1,0 +1,671 @@
+{
+  "schema": "ronin.orchestrator.cronjobFlows.v1",
+  "orchestrator": {
+    "id": "ronin",
+    "name": "Ronin",
+    "role": "cron job flow follower",
+    "description": "Follows a fixed cron schedule and plans stablecoin-only swaps every four hours. Six epochs per day. This file is orchestrator infrastructure only. It does not deploy contracts, sign transactions, or execute swaps.",
+    "identity": {
+      "standard": "ERC-8004",
+      "registrationFile": "registration/ronin.json",
+      "note": "The identity NFT does not run the cron job. Meshuka stays ACP / ERC-8183 only and is not part of this orchestrator."
+    }
+  },
+  "schedule": {
+    "intervalHours": 4,
+    "epochsPerDay": 6,
+    "cron": "0 */4 * * *",
+    "timezone": "UTC",
+    "epochs": [
+      {
+        "epoch": 1,
+        "utc": "00:00",
+        "americaRegina": "18:00 previous day",
+        "cron": "0 0 * * *"
+      },
+      {
+        "epoch": 2,
+        "utc": "04:00",
+        "americaRegina": "22:00 previous day",
+        "cron": "0 4 * * *"
+      },
+      {
+        "epoch": 3,
+        "utc": "08:00",
+        "americaRegina": "02:00",
+        "cron": "0 8 * * *"
+      },
+      {
+        "epoch": 4,
+        "utc": "12:00",
+        "americaRegina": "06:00",
+        "cron": "0 12 * * *"
+      },
+      {
+        "epoch": 5,
+        "utc": "16:00",
+        "americaRegina": "10:00",
+        "cron": "0 16 * * *"
+      },
+      {
+        "epoch": 6,
+        "utc": "20:00",
+        "americaRegina": "14:00",
+        "cron": "0 20 * * *"
+      }
+    ]
+  },
+  "policy": {
+    "swaps": "stablecoins only",
+    "chains": [
+      "Monad",
+      "Base",
+      "BNB Chain"
+    ],
+    "allowlistFile": "stablecoins/ronin-selected.csv",
+    "allowlist": [
+      {
+        "symbol": "tGBP",
+        "peg": "GBP",
+        "issuer": "BCP Technologies",
+        "chains": [
+          "Base",
+          "BNB"
+        ],
+        "defillamaChains": [
+          "Base",
+          "BNB"
+        ],
+        "note": "Kept from your list. Also on Ethereum and other chains."
+      },
+      {
+        "symbol": "GBPm",
+        "peg": "GBP",
+        "issuer": "Mento",
+        "chains": [
+          "Monad"
+        ],
+        "defillamaChains": [
+          "Monad"
+        ],
+        "note": "Kept from your list. Crypto-collateralized."
+      },
+      {
+        "symbol": "USDC",
+        "peg": "USD",
+        "issuer": "Circle",
+        "chains": [
+          "Base",
+          "Monad",
+          "BNB"
+        ],
+        "defillamaChains": [
+          "Base",
+          "Monad",
+          "BNB"
+        ],
+        "note": "Your note said Base and Monad. DefiLlama also lists it on BNB."
+      },
+      {
+        "symbol": "USDT",
+        "peg": "USD",
+        "issuer": "Tether",
+        "chains": [
+          "Base",
+          "Monad",
+          "BNB"
+        ],
+        "defillamaChains": [
+          "Base",
+          "Monad",
+          "BNB"
+        ],
+        "note": "Your note said Base and Monad. DefiLlama also lists it on BNB."
+      },
+      {
+        "symbol": "AUSD",
+        "peg": "USD",
+        "issuer": "Agora",
+        "chains": [
+          "Monad",
+          "BNB"
+        ],
+        "defillamaChains": [
+          "Monad",
+          "BNB"
+        ],
+        "note": "Your note said Base and Monad. DefiLlama lists Monad and BNB, with zero Base supply in that snapshot. Agora deployments previously listed Base."
+      },
+      {
+        "symbol": "USDe",
+        "peg": "USD",
+        "issuer": "Ethena",
+        "chains": [
+          "Base",
+          "Monad",
+          "BNB"
+        ],
+        "defillamaChains": [
+          "Base",
+          "Monad",
+          "BNB"
+        ],
+        "note": "Your note said Base and Monad. DefiLlama also lists it on BNB."
+      },
+      {
+        "symbol": "USDS",
+        "peg": "USD",
+        "issuer": "Sky",
+        "chains": [
+          "Base"
+        ],
+        "defillamaChains": [
+          "Base"
+        ],
+        "note": "Matches your note."
+      },
+      {
+        "symbol": "DAI",
+        "peg": "USD",
+        "issuer": "Sky",
+        "chains": [
+          "Base",
+          "BNB"
+        ],
+        "defillamaChains": [
+          "BNB"
+        ],
+        "note": "Added for Base and BNB at your request. DefiLlama lists DAI on BNB, not on Base. DAI+ is the DAI-like token DefiLlama lists on Base."
+      },
+      {
+        "symbol": "RLUSD",
+        "peg": "USD",
+        "issuer": "Ripple",
+        "chains": [
+          "Base"
+        ],
+        "defillamaChains": [
+          "Base"
+        ],
+        "note": "On Base in the DefiLlama snapshot."
+      },
+      {
+        "symbol": "USDG",
+        "peg": "USD",
+        "issuer": "Global Dollar",
+        "chains": [],
+        "defillamaChains": [],
+        "note": "Not listed by DefiLlama on Monad, Base, or BNB."
+      },
+      {
+        "symbol": "OUSD",
+        "peg": "USD",
+        "issuer": "Open USD",
+        "chains": [
+          "Base"
+        ],
+        "defillamaChains": [
+          "Base"
+        ],
+        "note": "Matches your note."
+      },
+      {
+        "symbol": "CADD",
+        "peg": "CAD",
+        "issuer": "Tetra Digital",
+        "chains": [
+          "Base"
+        ],
+        "defillamaChains": [
+          "Base"
+        ],
+        "note": "Base only among Monad, Base, and BNB. Also exists on Ethereum, Tempo, and Solana."
+      },
+      {
+        "symbol": "CADm",
+        "peg": "CAD",
+        "issuer": "Mento",
+        "chains": [
+          "Celo"
+        ],
+        "defillamaChains": [
+          "Celo"
+        ],
+        "note": "Not listed on Monad, Base, or BNB. DefiLlama lists Celo."
+      },
+      {
+        "symbol": "MUSD",
+        "peg": "USD",
+        "issuer": "MetaMask",
+        "chains": [
+          "Monad"
+        ],
+        "defillamaChains": [
+          "Monad",
+          "BNB"
+        ],
+        "note": "Added to the Monad list at your request. DefiLlama lists MetaMask USD on Monad and BNB."
+      },
+      {
+        "symbol": "USDAT",
+        "peg": "USD",
+        "issuer": "Saturn",
+        "chains": [
+          "Monad",
+          "BNB"
+        ],
+        "defillamaChains": [
+          "Monad",
+          "BNB"
+        ],
+        "note": "Added at your request as USDati or Saturn USD. DefiLlama lists Saturn Dollar (USDAT) on Monad and BNB."
+      }
+    ],
+    "execution": {
+      "mode": "dry-run",
+      "swapsEnabled": false,
+      "broadcast": false,
+      "deploy": false
+    },
+    "baseSwapPlan": {
+      "chain": "Base",
+      "swapSizeUsd": 0.1,
+      "sizeReason": "Ten cent swaps were the better of the 5 cent and 10 cent sizes.",
+      "removed": [
+        "GBPA"
+      ],
+      "tokens": [
+        "tGBP",
+        "USDC",
+        "USDT",
+        "USDe",
+        "USDS",
+        "DAI",
+        "RLUSD",
+        "OUSD",
+        "CADD"
+      ],
+      "gbpToken": "tGBP",
+      "gasGate": {
+        "enabled": true,
+        "scope": "Base",
+        "epochCadenceUnchanged": true,
+        "rule": "Keep the six 4-hour epochs, but plan a Base swap only when the Base L1 data fee is extremely low.",
+        "metric": "l1BaseFee",
+        "oracle": "0x420000000000000000000000000000000000000F",
+        "maxL1BaseFeeGwei": 0.08,
+        "thresholdNote": "0.08 gwei is near the low end of the last day's hourly Base L1 base fee, which ranged from about 0.056 to 0.461 gwei. The Base L2 base fee stayed near 0.005 gwei.",
+        "ifAbove": "Do not swap at the epoch open. Recheck during that 4-hour epoch.",
+        "ifStillAboveAtEpochEnd": "Skip that epoch.",
+        "execute": false,
+        "broadcast": false
+      }
+    }
+  },
+  "cronjobFlows": [
+    {
+      "id": "ronin-stablecoin-epoch-monad",
+      "name": "Ronin stablecoin epoch on Monad",
+      "chain": "Monad",
+      "trigger": {
+        "type": "cron",
+        "expression": "0 */4 * * *",
+        "timezone": "UTC",
+        "intervalHours": 4,
+        "epochsPerDay": 6
+      },
+      "steps": [
+        {
+          "id": "open-epoch",
+          "action": "recordEpoch",
+          "writes": "epoch ledger"
+        },
+        {
+          "id": "load-allowlist",
+          "action": "loadStablecoinAllowlist",
+          "source": "stablecoins/ronin-selected.csv"
+        },
+        {
+          "id": "filter-chain",
+          "action": "keepTokensOnChain",
+          "chain": "Monad",
+          "eligibleSymbols": [
+            "GBPm",
+            "USDC",
+            "USDT",
+            "AUSD",
+            "USDe",
+            "MUSD",
+            "USDAT"
+          ]
+        },
+        {
+          "id": "reject-non-stablecoins",
+          "action": "enforcePolicy",
+          "policy": "stablecoins only"
+        },
+        {
+          "id": "choose-aggregator",
+          "action": "chooseApprovedAggregator",
+          "rule": "highest quoted amountOut among aggregators approved on the chain router",
+          "veloraPreferenceBps": 20
+        },
+        {
+          "id": "plan-swaps",
+          "action": "planStablecoinSwaps",
+          "execute": false,
+          "broadcast": false,
+          "note": "Monad router dropped. This flow does not route through 0x7779995984A2B01bac368c4Ee5142eBE39605973."
+        },
+        {
+          "id": "close-epoch",
+          "action": "recordPlan",
+          "execute": false
+        }
+      ],
+      "eligibleSymbols": [
+        "GBPm",
+        "USDC",
+        "USDT",
+        "AUSD",
+        "USDe",
+        "MUSD",
+        "USDAT"
+      ],
+      "execution": {
+        "mode": "dry-run",
+        "swapsEnabled": false,
+        "broadcast": false
+      },
+      "routerDropped": true
+    },
+    {
+      "id": "ronin-stablecoin-epoch-base",
+      "name": "Ronin stablecoin epoch on Base",
+      "chain": "Base",
+      "trigger": {
+        "type": "cron",
+        "expression": "0 */4 * * *",
+        "timezone": "UTC",
+        "intervalHours": 4,
+        "epochsPerDay": 6
+      },
+      "steps": [
+        {
+          "id": "open-epoch",
+          "action": "recordEpoch",
+          "writes": "epoch ledger"
+        },
+        {
+          "id": "load-allowlist",
+          "action": "loadStablecoinAllowlist",
+          "source": "stablecoins/ronin-selected.csv"
+        },
+        {
+          "id": "filter-chain",
+          "action": "keepTokensOnChain",
+          "chain": "Base",
+          "eligibleSymbols": [
+            "tGBP",
+            "USDC",
+            "USDT",
+            "USDe",
+            "USDS",
+            "DAI",
+            "RLUSD",
+            "OUSD",
+            "CADD"
+          ]
+        },
+        {
+          "id": "reject-non-stablecoins",
+          "action": "enforcePolicy",
+          "policy": "stablecoins only"
+        },
+        {
+          "id": "choose-aggregator",
+          "action": "chooseApprovedAggregator",
+          "rule": "highest quoted amountOut among aggregators approved on the chain router",
+          "veloraPreferenceBps": 20
+        },
+        {
+          "id": "route-through-bushido-router",
+          "action": "planRouterCall",
+          "router": "0x99977791B2634b669967CeDe05D213fe555b3546",
+          "method": "executeSwap",
+          "execute": false,
+          "broadcast": false,
+          "allowed": true
+        },
+        {
+          "id": "wait-for-low-gas",
+          "action": "checkBaseL1BaseFee",
+          "oracle": "0x420000000000000000000000000000000000000F",
+          "metric": "l1BaseFee",
+          "maxL1BaseFeeGwei": 0.08,
+          "ifAbove": "defer and recheck within this 4-hour epoch",
+          "ifStillAboveAtEpochEnd": "skip this epoch",
+          "execute": false,
+          "broadcast": false
+        },
+        {
+          "id": "plan-swaps",
+          "action": "planStablecoinSwaps",
+          "execute": false,
+          "broadcast": false,
+          "router": "0x99977791B2634b669967CeDe05D213fe555b3546"
+        },
+        {
+          "id": "close-epoch",
+          "action": "recordPlan",
+          "execute": false
+        }
+      ],
+      "eligibleSymbols": [
+        "tGBP",
+        "USDC",
+        "USDT",
+        "USDe",
+        "USDS",
+        "DAI",
+        "RLUSD",
+        "OUSD",
+        "CADD"
+      ],
+      "execution": {
+        "mode": "dry-run",
+        "swapsEnabled": false,
+        "broadcast": false
+      },
+      "router": {
+        "address": "0x99977791B2634b669967CeDe05D213fe555b3546",
+        "method": "executeSwap",
+        "routeThroughRouter": true,
+        "feeBps": 30
+      },
+      "swapSizeUsd": 0.1,
+      "removedSymbols": [
+        "GBPA"
+      ],
+      "gasGate": {
+        "enabled": true,
+        "scope": "Base",
+        "epochCadenceUnchanged": true,
+        "rule": "Keep the six 4-hour epochs, but plan a Base swap only when the Base L1 data fee is extremely low.",
+        "metric": "l1BaseFee",
+        "oracle": "0x420000000000000000000000000000000000000F",
+        "maxL1BaseFeeGwei": 0.08,
+        "thresholdNote": "0.08 gwei is near the low end of the last day's hourly Base L1 base fee, which ranged from about 0.056 to 0.461 gwei. The Base L2 base fee stayed near 0.005 gwei.",
+        "ifAbove": "Do not swap at the epoch open. Recheck during that 4-hour epoch.",
+        "ifStillAboveAtEpochEnd": "Skip that epoch.",
+        "execute": false,
+        "broadcast": false
+      }
+    },
+    {
+      "id": "ronin-stablecoin-epoch-bnb",
+      "name": "Ronin stablecoin epoch on BNB Chain",
+      "chain": "BNB Chain",
+      "trigger": {
+        "type": "cron",
+        "expression": "0 */4 * * *",
+        "timezone": "UTC",
+        "intervalHours": 4,
+        "epochsPerDay": 6
+      },
+      "steps": [
+        {
+          "id": "open-epoch",
+          "action": "recordEpoch",
+          "writes": "epoch ledger"
+        },
+        {
+          "id": "load-allowlist",
+          "action": "loadStablecoinAllowlist",
+          "source": "stablecoins/ronin-selected.csv"
+        },
+        {
+          "id": "filter-chain",
+          "action": "keepTokensOnChain",
+          "chain": "BNB Chain",
+          "eligibleSymbols": [
+            "tGBP",
+            "USDC",
+            "USDT",
+            "AUSD",
+            "USDe",
+            "DAI",
+            "USDAT"
+          ]
+        },
+        {
+          "id": "reject-non-stablecoins",
+          "action": "enforcePolicy",
+          "policy": "stablecoins only"
+        },
+        {
+          "id": "choose-aggregator",
+          "action": "chooseApprovedAggregator",
+          "rule": "highest quoted amountOut among aggregators approved on the chain router",
+          "veloraPreferenceBps": 20
+        },
+        {
+          "id": "route-through-bushido-router",
+          "action": "planRouterCall",
+          "router": "0x99977791B2634b669967CeDe05D213fe555b3546",
+          "method": "executeSwap",
+          "execute": false,
+          "broadcast": false,
+          "allowed": true
+        },
+        {
+          "id": "plan-swaps",
+          "action": "planStablecoinSwaps",
+          "execute": false,
+          "broadcast": false,
+          "router": "0x99977791B2634b669967CeDe05D213fe555b3546"
+        },
+        {
+          "id": "close-epoch",
+          "action": "recordPlan",
+          "execute": false
+        }
+      ],
+      "eligibleSymbols": [
+        "tGBP",
+        "USDC",
+        "USDT",
+        "AUSD",
+        "USDe",
+        "DAI",
+        "USDAT"
+      ],
+      "execution": {
+        "mode": "dry-run",
+        "swapsEnabled": false,
+        "broadcast": false
+      },
+      "router": {
+        "address": "0x99977791B2634b669967CeDe05D213fe555b3546",
+        "method": "executeSwap",
+        "routeThroughRouter": true,
+        "feeBps": 30
+      }
+    }
+  ],
+  "excludedFromChainFlows": [
+    {
+      "symbol": "USDG",
+      "reason": "Not listed by DefiLlama on Monad, Base, or BNB."
+    },
+    {
+      "symbol": "CADm",
+      "reason": "Not listed on Monad, Base, or BNB. DefiLlama lists Celo."
+    },
+    {
+      "symbol": "GBPA",
+      "reason": "Removed from Base at Tanner's request. Cent-size quotes returned only a small fraction of the input."
+    }
+  ],
+  "routers": {
+    "owner": "Bushido routers already deployed by Tanner",
+    "source": "https://bushido-dapp.onrender.com",
+    "byChain": {
+      "Base": {
+        "address": "0x99977791B2634b669967CeDe05D213fe555b3546",
+        "chainId": 8453,
+        "method": "executeSwap",
+        "signature": "executeSwap(address targetRouter,address tokenIn,address tokenOut,uint256 amountIn,uint256 minAmountOut,address recipient,uint256 deadline,bytes swapCalldata)",
+        "fee": {
+          "kind": "effectiveFeeBps",
+          "bps": 30
+        },
+        "paused": false,
+        "approvedAggregators": {
+          "kyberswap": "0x6131B5fae19EA4f9D964eAc0408E4408b66337b5",
+          "lifi": "0x1231DEB6f5749EF6cE6943a275A1D3E7486F4EaE",
+          "velora": "0x6A000F20005980200259B80c5102003040001068",
+          "oneinch": "0x111111125421cA6dc452d289314280a0f8842A65",
+          "zerox": "0x0000000000001fF3684f28c67538d4D072C22734"
+        },
+        "notApproved": {
+          "aerodrome": "0xcF77a3Ba9A5CA399B7c97c74d54e5b1Beb874E43"
+        },
+        "routeThroughRouter": true
+      },
+      "BNB Chain": {
+        "address": "0x99977791B2634b669967CeDe05D213fe555b3546",
+        "chainId": 56,
+        "method": "executeSwap",
+        "signature": "executeSwap(address targetRouter,address tokenIn,address tokenOut,uint256 amountIn,uint256 minAmountOut,address recipient,uint256 deadline,bytes swapCalldata)",
+        "fee": {
+          "kind": "effectiveFeeBps",
+          "bps": 30
+        },
+        "paused": false,
+        "approvedAggregators": {
+          "kyberswap": "0x6131B5fae19EA4f9D964eAc0408E4408b66337b5",
+          "lifi": "0x1231DEB6f5749EF6cE6943a275A1D3E7486F4EaE",
+          "velora": "0x6A000F20005980200259B80c5102003040001068",
+          "oneinch": "0x111111125421cA6dc452d289314280a0f8842A65",
+          "zerox": "0x0000000000001fF3684f28c67538d4D072C22734"
+        },
+        "routeThroughRouter": true
+      }
+    },
+    "quoteRule": "Pick the approved aggregator with the highest quoted amount out. Prefer Velora when it is within 20 bps of the best quote.",
+    "slippageTolerancePct": 0.5,
+    "execution": {
+      "mode": "dry-run",
+      "swapsEnabled": false,
+      "broadcast": false,
+      "deploy": false
+    },
+    "dropped": {
+      "Monad": {
+        "address": "0x7779995984A2B01bac368c4Ee5142eBE39605973",
+        "reason": "Dropped at Tanner's request. Ronin does not route Monad swaps through this router."
+      }
+    }
+  }
+}

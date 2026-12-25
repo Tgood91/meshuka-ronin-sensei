@@ -1,0 +1,866 @@
+[
+  {
+    "symbol": "tGBP",
+    "chain": "Base",
+    "token": "0x27f6c8289550fCE67f6B50BeD1F519966aFE5287",
+    "priceUsd": "1.2779596210723003",
+    "amountTokens": "78.24973367788630684769399036",
+    "amountAtomic": "78249733677886306847",
+    "quoteTo": "USDC",
+    "quotes": {
+      "kyberswap": {
+        "status": 200,
+        "amountOut": "99816013",
+        "amountOutHuman": "99.816013"
+      },
+      "lifi": {
+        "status": 200,
+        "amountOut": "99565020",
+        "amountOutHuman": "99.56502"
+      },
+      "velora": {
+        "status": 200,
+        "amountOut": "99814547",
+        "amountOutHuman": "99.814547"
+      },
+      "oneinch": {
+        "status": 200,
+        "amountOut": "99415304",
+        "amountOutHuman": "99.415304"
+      },
+      "zerox": {
+        "status": 200,
+        "amountOut": "99410760",
+        "amountOutHuman": "99.41076"
+      }
+    },
+    "best": "kyberswap",
+    "bestAmountOut": "99.816013"
+  },
+  {
+    "symbol": "GBPA",
+    "chain": "Base",
+    "token": "0xbBe6aAB0Ed76e90AeA0d1cd978EC231c8AdCDF8b",
+    "priceUsd": "1.2775436178668864",
+    "amountTokens": "78.27521393513743459338881877",
+    "amountAtomic": "78275213",
+    "quoteTo": "USDC",
+    "quotes": {
+      "kyberswap": {
+        "status": 200,
+        "amountOut": "1211862",
+        "amountOutHuman": "1.211862"
+      },
+      "lifi": {
+        "status": 404,
+        "amountOut": null
+      },
+      "velora": {
+        "status": 400,
+        "amountOut": null
+      },
+      "oneinch": {
+        "status": 502,
+        "amountOut": null
+      },
+      "zerox": {
+        "status": 200,
+        "amountOut": null
+      }
+    },
+    "best": "kyberswap",
+    "bestAmountOut": "1.211862"
+  },
+  {
+    "symbol": "USDC",
+    "chain": "Base",
+    "token": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "priceUsd": "0.9997847835499999",
+    "amountTokens": "100.0215262778091017908177362",
+    "amountAtomic": "100021526",
+    "quoteTo": "USDT",
+    "quotes": {
+      "kyberswap": {
+        "status": 200,
+        "amountOut": "100090191",
+        "amountOutHuman": "100.090191"
+      },
+      "lifi": {
+        "status": 200,
+        "amountOut": "99841430",
+        "amountOutHuman": "99.84143"
+      },
+      "velora": {
+        "status": 200,
+        "amountOut": "100089958",
+        "amountOutHuman": "100.089958"
+      },
+      "oneinch": {
+        "status": 200,
+        "amountOut": "99689599",
+        "amountOutHuman": "99.689599"
+      },
+      "zerox": {
+        "status": 200,
+        "amountOut": "99690168",
+        "amountOutHuman": "99.690168"
+      }
+    },
+    "best": "kyberswap",
+    "bestAmountOut": "100.090191"
+  },
+  {
+    "symbol": "USDT",
+    "chain": "Base",
+    "token": "0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2",
+    "priceUsd": "0.9994",
+    "amountTokens": "100.0600360216129677806684010",
+    "amountAtomic": "100060036",
+    "quoteTo": "USDC",
+    "quotes": {
+      "kyberswap": {
+        "status": 200,
+        "amountOut": "99991000",
+        "amountOutHuman": "99.991"
+      },
+      "lifi": {
+        "status": 200,
+        "amountOut": "99742347",
+        "amountOutHuman": "99.742347"
+      },
+      "velora": {
+        "status": 200,
+        "amountOut": "99990630",
+        "amountOutHuman": "99.99063"
+      },
+      "oneinch": {
+        "status": 200,
+        "amountOut": "99590668",
+        "amountOutHuman": "99.590668"
+      },
+      "zerox": {
+        "status": 200,
+        "amountOut": "99590040",
+        "amountOutHuman": "99.59004"
+      }
+    },
+    "best": "kyberswap",
+    "bestAmountOut": "99.991"
+  },
+  {
+    "symbol": "USDe",
+    "chain": "Base",
+    "token": "0x5d3a1Ff2b6BAb83b63cd9AD0787074081a52ef34",
+    "priceUsd": "0.9997148244999999",
+    "amountTokens": "100.0285256848264432262128253",
+    "amountAtomic": "100028525684826443226",
+    "quoteTo": "USDC",
+    "quotes": {
+      "kyberswap": {
+        "status": 200,
+        "amountOut": "100018491",
+        "amountOutHuman": "100.018491"
+      },
+      "lifi": {
+        "status": 200,
+        "amountOut": "99768736",
+        "amountOutHuman": "99.768736"
+      },
+      "velora": {
+        "status": 200,
+        "amountOut": "100018330",
+        "amountOutHuman": "100.01833"
+      },
+      "oneinch": {
+        "status": 200,
+        "amountOut": "99617026",
+        "amountOutHuman": "99.617026"
+      },
+      "zerox": {
+        "status": 200,
+        "amountOut": "99619961",
+        "amountOutHuman": "99.619961"
+      }
+    },
+    "best": "kyberswap",
+    "bestAmountOut": "100.018491"
+  },
+  {
+    "symbol": "USDS",
+    "chain": "Base",
+    "token": "0x820C137fa70C8691f0e44Dc420a5e53c168921Dc",
+    "priceUsd": "0.9997148244999999",
+    "amountTokens": "100.0285256848264432262128253",
+    "amountAtomic": "100028525684826443226",
+    "quoteTo": "USDC",
+    "quotes": {
+      "kyberswap": {
+        "status": 200,
+        "amountOut": "100029743",
+        "amountOutHuman": "100.029743"
+      },
+      "lifi": {
+        "status": 200,
+        "amountOut": "99780149",
+        "amountOutHuman": "99.780149"
+      },
+      "velora": {
+        "status": 200,
+        "amountOut": "100028525",
+        "amountOutHuman": "100.028525"
+      },
+      "oneinch": {
+        "status": 200,
+        "amountOut": "99628411",
+        "amountOutHuman": "99.628411"
+      },
+      "zerox": {
+        "status": 200,
+        "amountOut": "99629922",
+        "amountOutHuman": "99.629922"
+      }
+    },
+    "best": "kyberswap",
+    "bestAmountOut": "100.029743"
+  },
+  {
+    "symbol": "DAI",
+    "chain": "Base",
+    "token": "0x50c5725949A6F0c72E6C4a641F24049A917DB0Cb",
+    "priceUsd": "0.9999435925606971",
+    "amountTokens": "100.0056410621281595980504279",
+    "amountAtomic": "100005641062128159598",
+    "quoteTo": "USDC",
+    "quotes": {
+      "kyberswap": {
+        "status": 200,
+        "amountOut": "99912825",
+        "amountOutHuman": "99.912825"
+      },
+      "lifi": {
+        "status": 200,
+        "amountOut": "99662664",
+        "amountOutHuman": "99.662664"
+      },
+      "velora": {
+        "status": 200,
+        "amountOut": "99912445",
+        "amountOutHuman": "99.912445"
+      },
+      "oneinch": {
+        "status": 200,
+        "amountOut": "99512803",
+        "amountOutHuman": "99.512803"
+      },
+      "zerox": {
+        "status": 200,
+        "amountOut": "99510360",
+        "amountOutHuman": "99.51036"
+      }
+    },
+    "best": "kyberswap",
+    "bestAmountOut": "99.912825"
+  },
+  {
+    "symbol": "RLUSD",
+    "chain": "Base",
+    "token": "0x8d58c0c60b8d6b88fa98b291a646db34d0f98258",
+    "priceUsd": "0.9998647367499999",
+    "amountTokens": "100.0135281548622031662552435",
+    "amountAtomic": "100013528154862203166",
+    "quoteTo": "USDC",
+    "quotes": {
+      "kyberswap": {
+        "status": 200,
+        "amountOut": "100006516",
+        "amountOutHuman": "100.006516"
+      },
+      "lifi": {
+        "status": 200,
+        "amountOut": "99756356",
+        "amountOutHuman": "99.756356"
+      },
+      "velora": {
+        "status": 200,
+        "amountOut": "100005365",
+        "amountOutHuman": "100.005365"
+      },
+      "oneinch": {
+        "status": 200,
+        "amountOut": "99605344",
+        "amountOutHuman": "99.605344"
+      },
+      "zerox": {
+        "status": 200,
+        "amountOut": "99610000",
+        "amountOutHuman": "99.61"
+      }
+    },
+    "best": "kyberswap",
+    "bestAmountOut": "100.006516"
+  },
+  {
+    "symbol": "OUSD",
+    "chain": "Base",
+    "token": "0xB2000000000000000000002fEb517dFeC7415344",
+    "priceUsd": "0.9998106295833485",
+    "amountTokens": "100.0189406284598530836371889",
+    "amountAtomic": "100018940",
+    "quoteTo": "USDC",
+    "quotes": {
+      "kyberswap": {
+        "status": 200,
+        "amountOut": "100010462",
+        "amountOutHuman": "100.010462"
+      },
+      "lifi": {
+        "status": 200,
+        "amountOut": "99759312",
+        "amountOutHuman": "99.759312"
+      },
+      "velora": {
+        "status": 200,
+        "amountOut": "100009334",
+        "amountOutHuman": "100.009334"
+      },
+      "oneinch": {
+        "status": 200,
+        "amountOut": "99609298",
+        "amountOutHuman": "99.609298"
+      },
+      "zerox": {
+        "status": 200,
+        "amountOut": "99610000",
+        "amountOutHuman": "99.61"
+      }
+    },
+    "best": "kyberswap",
+    "bestAmountOut": "100.010462"
+  },
+  {
+    "symbol": "CADD",
+    "chain": "Base",
+    "token": "0x16F93eBC5320C89EfC8701577efe49d14A276a06",
+    "priceUsd": "0.6960044825109697",
+    "amountTokens": "143.6772355822060439514969278",
+    "amountAtomic": "143677235582206043951",
+    "quoteTo": "USDC",
+    "quotes": {
+      "kyberswap": {
+        "status": 200,
+        "amountOut": "100005165",
+        "amountOutHuman": "100.005165"
+      },
+      "lifi": {
+        "status": 200,
+        "amountOut": "99753830",
+        "amountOutHuman": "99.75383"
+      },
+      "velora": {
+        "status": 200,
+        "amountOut": "100003833",
+        "amountOutHuman": "100.003833"
+      },
+      "oneinch": {
+        "status": 200,
+        "amountOut": "99603829",
+        "amountOutHuman": "99.603829"
+      },
+      "zerox": {
+        "status": 200,
+        "amountOut": "99600000",
+        "amountOutHuman": "99.6"
+      }
+    },
+    "best": "kyberswap",
+    "bestAmountOut": "100.005165"
+  },
+  {
+    "symbol": "GBPm",
+    "chain": "Monad",
+    "token": "0x39bb4E0a204412bB98e821d25e7d955e69d40Fd1",
+    "priceUsd": "1.3176991260676951",
+    "amountTokens": "75.88985833087865951222110476",
+    "amountAtomic": "75889858330878659512",
+    "quoteTo": "USDC",
+    "quotes": {
+      "kyberswap": {
+        "status": 200,
+        "amountOut": "19383691",
+        "amountOutHuman": "19.383691"
+      },
+      "lifi": {
+        "status": 404,
+        "amountOut": null
+      },
+      "oneinch": {
+        "status": 502,
+        "amountOut": null
+      },
+      "zerox": {
+        "status": 200,
+        "amountOut": null
+      }
+    },
+    "best": "kyberswap",
+    "bestAmountOut": "19.383691"
+  },
+  {
+    "symbol": "USDC",
+    "chain": "Monad",
+    "token": "0x754704Bc059F8C67012fEd69BC8A327a5aafb603",
+    "priceUsd": "0.9997847835499999",
+    "amountTokens": "100.0215262778091017908177362",
+    "amountAtomic": "100021526",
+    "quoteTo": "USDT0",
+    "quotes": {
+      "kyberswap": {
+        "status": 200,
+        "amountOut": "100044781",
+        "amountOutHuman": "100.044781"
+      },
+      "lifi": {
+        "status": 200,
+        "amountOut": "99795364",
+        "amountOutHuman": "99.795364"
+      },
+      "oneinch": {
+        "status": 200,
+        "amountOut": "99645315",
+        "amountOutHuman": "99.645315"
+      },
+      "zerox": {
+        "status": 200,
+        "amountOut": "99650264",
+        "amountOutHuman": "99.650264"
+      }
+    },
+    "best": "kyberswap",
+    "bestAmountOut": "100.044781"
+  },
+  {
+    "symbol": "USDT",
+    "chain": "Monad",
+    "token": "0xe7cd86e13AC4309349F30B3435a9d337750fC82D",
+    "priceUsd": "0.9994",
+    "amountTokens": "100.0600360216129677806684010",
+    "amountAtomic": "100060036",
+    "quoteTo": "USDC",
+    "quotes": {
+      "kyberswap": {
+        "status": 200,
+        "amountOut": "100035053",
+        "amountOutHuman": "100.035053"
+      },
+      "lifi": {
+        "status": 200,
+        "amountOut": "99784965",
+        "amountOutHuman": "99.784965"
+      },
+      "oneinch": {
+        "status": 200,
+        "amountOut": "99634468",
+        "amountOutHuman": "99.634468"
+      },
+      "zerox": {
+        "status": 200,
+        "amountOut": "99629880",
+        "amountOutHuman": "99.62988"
+      }
+    },
+    "best": "kyberswap",
+    "bestAmountOut": "100.035053"
+  },
+  {
+    "symbol": "AUSD",
+    "chain": "Monad",
+    "token": "0x00000000eFE302BEAA2b3e6e1b18d08D69a9012a",
+    "priceUsd": "0.9994914550877043",
+    "amountTokens": "100.0508803661809270526483472",
+    "amountAtomic": "100050880",
+    "quoteTo": "USDC",
+    "quotes": {
+      "kyberswap": {
+        "status": 200,
+        "amountOut": "100039660",
+        "amountOutHuman": "100.03966"
+      },
+      "lifi": {
+        "status": 200,
+        "amountOut": "99789561",
+        "amountOutHuman": "99.789561"
+      },
+      "oneinch": {
+        "status": 200,
+        "amountOut": "99638276",
+        "amountOutHuman": "99.638276"
+      },
+      "zerox": {
+        "status": 200,
+        "amountOut": "99639883",
+        "amountOutHuman": "99.639883"
+      }
+    },
+    "best": "kyberswap",
+    "bestAmountOut": "100.03966"
+  },
+  {
+    "symbol": "USDe",
+    "chain": "Monad",
+    "token": "0x5d3a1Ff2b6BAb83b63cd9AD0787074081a52ef34",
+    "priceUsd": "0.9997148244999999",
+    "amountTokens": "100.0285256848264432262128253",
+    "amountAtomic": "100028525684826443226",
+    "quoteTo": "USDC",
+    "quotes": {
+      "kyberswap": {
+        "status": 200,
+        "amountOut": "16605445",
+        "amountOutHuman": "16.605445"
+      },
+      "lifi": {
+        "status": 404,
+        "amountOut": null
+      },
+      "oneinch": {
+        "status": 200,
+        "amountOut": "16540099",
+        "amountOutHuman": "16.540099"
+      },
+      "zerox": {
+        "status": 200,
+        "amountOut": null
+      }
+    },
+    "best": "kyberswap",
+    "bestAmountOut": "16.605445"
+  },
+  {
+    "symbol": "MUSD",
+    "chain": "Monad",
+    "token": "0xacA92E438df0B2401fF60dA7E4337B687a2435DA",
+    "priceUsd": "0.9995448818475677",
+    "amountTokens": "100.0455325379277672390514694",
+    "amountAtomic": "100045532",
+    "quoteTo": "USDC",
+    "quotes": {
+      "kyberswap": {
+        "status": 200,
+        "amountOut": "100047691",
+        "amountOutHuman": "100.047691"
+      },
+      "lifi": {
+        "status": 200,
+        "amountOut": "100047691",
+        "amountOutHuman": "100.047691"
+      },
+      "oneinch": {
+        "status": 200,
+        "amountOut": "99646168",
+        "amountOutHuman": "99.646168"
+      },
+      "zerox": {
+        "status": 200,
+        "amountOut": "99649844",
+        "amountOutHuman": "99.649844"
+      }
+    },
+    "best": "lifi",
+    "bestAmountOut": "100.047691"
+  },
+  {
+    "symbol": "USDAT",
+    "chain": "Monad",
+    "token": "0x0Bb150DFa86EA5d7742F07FEfCD8E8edA81D64eF",
+    "priceUsd": "0.9984907766303556",
+    "amountTokens": "100.1511504567661238596508737",
+    "amountAtomic": "100151150",
+    "quoteTo": "USDC",
+    "quotes": {
+      "kyberswap": {
+        "status": 200,
+        "amountOut": "99236008",
+        "amountOutHuman": "99.236008"
+      },
+      "lifi": {
+        "status": 200,
+        "amountOut": "98988353",
+        "amountOutHuman": "98.988353"
+      },
+      "oneinch": {
+        "status": 200,
+        "amountOut": "98838463",
+        "amountOutHuman": "98.838463"
+      },
+      "zerox": {
+        "status": 200,
+        "amountOut": "98833080",
+        "amountOutHuman": "98.83308"
+      }
+    },
+    "best": "kyberswap",
+    "bestAmountOut": "99.236008"
+  },
+  {
+    "symbol": "tGBP",
+    "chain": "BNB Chain",
+    "token": "0x27f6c8289550fCE67f6B50BeD1F519966aFE5287",
+    "priceUsd": "1.2779596210723003",
+    "amountTokens": "78.24973367788630684769399036",
+    "amountAtomic": "78249733677886306847",
+    "quoteTo": "USDC",
+    "quotes": {
+      "kyberswap": {
+        "status": 200,
+        "amountOut": "99937598418690284217",
+        "amountOutHuman": "99.937598418690284217"
+      },
+      "lifi": {
+        "status": 200,
+        "amountOut": "99687923221752184832",
+        "amountOutHuman": "99.687923221752184832"
+      },
+      "velora": {
+        "status": 200,
+        "amountOut": "99937598418690284217",
+        "amountOutHuman": "99.937598418690284217"
+      },
+      "oneinch": {
+        "status": 200,
+        "amountOut": "99538117697730119056",
+        "amountOutHuman": "99.538117697730119056"
+      },
+      "zerox": {
+        "status": 200,
+        "amountOut": "99537848025015518880",
+        "amountOutHuman": "99.53784802501551888"
+      }
+    },
+    "best": "velora",
+    "bestAmountOut": "99.937598418690284217"
+  },
+  {
+    "symbol": "USDC",
+    "chain": "BNB Chain",
+    "token": "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d",
+    "priceUsd": "0.9997847835499999",
+    "amountTokens": "100.0215262778091017908177362",
+    "amountAtomic": "100021526277809101790",
+    "quoteTo": "USDT",
+    "quotes": {
+      "kyberswap": {
+        "status": 200,
+        "amountOut": "100059823225527271158",
+        "amountOutHuman": "100.059823225527271158"
+      },
+      "lifi": {
+        "status": 200,
+        "amountOut": "99812297078444872862",
+        "amountOutHuman": "99.812297078444872862"
+      },
+      "velora": {
+        "status": 200,
+        "amountOut": "100060522684179250514",
+        "amountOutHuman": "100.060522684179250514"
+      },
+      "oneinch": {
+        "status": 200,
+        "amountOut": "99660155083403231354",
+        "amountOutHuman": "99.660155083403231354"
+      },
+      "zerox": {
+        "status": 200,
+        "amountOut": "99660530239710005475",
+        "amountOutHuman": "99.660530239710005475"
+      }
+    },
+    "best": "velora",
+    "bestAmountOut": "100.060522684179250514"
+  },
+  {
+    "symbol": "USDT",
+    "chain": "BNB Chain",
+    "token": "0x55d398326f99059fF775485246999027B3197955",
+    "priceUsd": "0.9994",
+    "amountTokens": "100.0600360216129677806684010",
+    "amountAtomic": "100060036021612967780",
+    "quoteTo": "USDC",
+    "quotes": {
+      "kyberswap": {
+        "status": 200,
+        "amountOut": "100021440609201322128",
+        "amountOutHuman": "100.021440609201322128"
+      },
+      "lifi": {
+        "status": 200,
+        "amountOut": "99770834019805855744",
+        "amountOutHuman": "99.770834019805855744"
+      },
+      "velora": {
+        "status": 200,
+        "amountOut": "100020886228896935293",
+        "amountOutHuman": "100.020886228896935293"
+      },
+      "oneinch": {
+        "status": 200,
+        "amountOut": "99621296446674628028",
+        "amountOutHuman": "99.621296446674628028"
+      },
+      "zerox": {
+        "status": 200,
+        "amountOut": "99621294867532245600",
+        "amountOutHuman": "99.6212948675322456"
+      }
+    },
+    "best": "kyberswap",
+    "bestAmountOut": "100.021440609201322128"
+  },
+  {
+    "symbol": "AUSD",
+    "chain": "BNB Chain",
+    "token": "0x00000000eFE302BEAA2b3e6e1b18d08D69a9012a",
+    "priceUsd": "0.9994914550877043",
+    "amountTokens": "100.0508803661809270526483472",
+    "amountAtomic": "100050880",
+    "quoteTo": "USDC",
+    "quotes": {
+      "kyberswap": {
+        "status": 200,
+        "amountOut": "11617890395989354561",
+        "amountOutHuman": "11.617890395989354561"
+      },
+      "lifi": {
+        "status": 404,
+        "amountOut": null
+      },
+      "velora": {
+        "status": 404,
+        "amountOut": null
+      },
+      "oneinch": {
+        "status": 502,
+        "amountOut": null
+      },
+      "zerox": {
+        "status": 200,
+        "amountOut": null
+      }
+    },
+    "best": "kyberswap",
+    "bestAmountOut": "11.617890395989354561"
+  },
+  {
+    "symbol": "USDe",
+    "chain": "BNB Chain",
+    "token": "0x5d3a1Ff2b6BAb83b63cd9AD0787074081a52ef34",
+    "priceUsd": "0.9997148244999999",
+    "amountTokens": "100.0285256848264432262128253",
+    "amountAtomic": "100028525684826443226",
+    "quoteTo": "USDC",
+    "quotes": {
+      "kyberswap": {
+        "status": 200,
+        "amountOut": "100100734451112608121",
+        "amountOutHuman": "100.100734451112608121"
+      },
+      "lifi": {
+        "status": 200,
+        "amountOut": "99850423695425142784",
+        "amountOutHuman": "99.850423695425142784"
+      },
+      "velora": {
+        "status": 200,
+        "amountOut": "100100126917788508226",
+        "amountOutHuman": "100.100126917788508226"
+      },
+      "oneinch": {
+        "status": 200,
+        "amountOut": "99700274041830297386",
+        "amountOutHuman": "99.700274041830297386"
+      },
+      "zerox": {
+        "status": 200,
+        "amountOut": "99700271468205549960",
+        "amountOutHuman": "99.70027146820554996"
+      }
+    },
+    "best": "kyberswap",
+    "bestAmountOut": "100.100734451112608121"
+  },
+  {
+    "symbol": "DAI",
+    "chain": "BNB Chain",
+    "token": "0x1AF3F329e8BE154074D8769D1FFa4eE058B1DBc3",
+    "priceUsd": "0.9999435925606971",
+    "amountTokens": "100.0056410621281595980504279",
+    "amountAtomic": "100005641062128159598",
+    "quoteTo": "USDC",
+    "quotes": {
+      "kyberswap": {
+        "status": 200,
+        "amountOut": "100230076156756132068",
+        "amountOutHuman": "100.230076156756132068"
+      },
+      "lifi": {
+        "status": 200,
+        "amountOut": "99988903064819941376",
+        "amountOutHuman": "99.988903064819941376"
+      },
+      "velora": {
+        "status": 200,
+        "amountOut": "100238948679637253120",
+        "amountOutHuman": "100.23894867963725312"
+      },
+      "oneinch": {
+        "status": 200,
+        "amountOut": "99838548772179515856",
+        "amountOutHuman": "99.838548772179515856"
+      },
+      "zerox": {
+        "status": 200,
+        "amountOut": "99838538161169270880",
+        "amountOutHuman": "99.83853816116927088"
+      }
+    },
+    "best": "velora",
+    "bestAmountOut": "100.23894867963725312"
+  },
+  {
+    "symbol": "USDAT",
+    "chain": "BNB Chain",
+    "token": "0x0Bb150DFa86EA5d7742F07FEfCD8E8edA81D64eF",
+    "priceUsd": "0.9984907766303556",
+    "amountTokens": "100.1511504567661238596508737",
+    "amountAtomic": "100151150",
+    "quoteTo": "USDC",
+    "quotes": {
+      "kyberswap": {
+        "status": 200,
+        "amountOut": "99753367169253816152",
+        "amountOutHuman": "99.753367169253816152"
+      },
+      "lifi": {
+        "status": 200,
+        "amountOut": "99503983062785048576",
+        "amountOutHuman": "99.503983062785048576"
+      },
+      "velora": {
+        "status": 200,
+        "amountOut": "99752760480076097131",
+        "amountOutHuman": "99.752760480076097131"
+      },
+      "oneinch": {
+        "status": 200,
+        "amountOut": "99354390251285137902",
+        "amountOutHuman": "99.354390251285137902"
+      },
+      "zerox": {
+        "status": 200,
+        "amountOut": "99354293943821354400",
+        "amountOutHuman": "99.3542939438213544"
+      }
+    },
+    "best": "kyberswap",
+    "bestAmountOut": "99.753367169253816152"
+  }
+]

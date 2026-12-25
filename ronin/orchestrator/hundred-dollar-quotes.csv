@@ -1,0 +1,27 @@
+chain,token,amount_in_tokens,quote_to,best_source,best_amount_out,note
+Base,tGBP,78.2497,USDC,kyberswap,99.816013,
+Base,GBPA,78.2752,USDC,kyberswap,1.211862,"Quote is far below $100, thin or broken liquidity"
+Base,USDC,100.0215,USDT,kyberswap,100.090191,
+Base,USDT,100.0600,USDC,kyberswap,99.991,
+Base,USDe,100.0285,USDC,kyberswap,100.018491,
+Base,USDS,100.0285,USDC,kyberswap,100.029743,
+Base,DAI,100.0056,USDC,kyberswap,99.912825,
+Base,RLUSD,100.0135,USDC,kyberswap,100.006516,
+Base,OUSD,100.0189,USDC,kyberswap,100.010462,
+Base,CADD,143.6772,USDC,kyberswap,100.005165,
+Monad,GBPm,75.8899,USDC,kyberswap,19.383691,"Quote is far below $100, thin or broken liquidity; Monad router dropped; aggregator quote only"
+Monad,USDC,100.0215,USDT0,kyberswap,100.044781,Monad router dropped; aggregator quote only
+Monad,USDT,100.0600,USDC,kyberswap,100.035053,Monad router dropped; aggregator quote only
+Monad,AUSD,100.0509,USDC,kyberswap,100.03966,Monad router dropped; aggregator quote only
+Monad,USDe,100.0285,USDC,kyberswap,16.605445,"Quote is far below $100, thin or broken liquidity; Monad router dropped; aggregator quote only"
+Monad,MUSD,100.0455,USDC,lifi,100.047691,Monad router dropped; aggregator quote only
+Monad,USDAT,100.1512,USDC,kyberswap,99.236008,Monad router dropped; aggregator quote only
+BNB Chain,tGBP,78.2497,USDC,velora,99.937598418690284217,
+BNB Chain,USDC,100.0215,USDT,velora,100.060522684179250514,
+BNB Chain,USDT,100.0600,USDC,kyberswap,100.021440609201322128,
+BNB Chain,AUSD,100.0509,USDC,kyberswap,11.617890395989354561,"Quote is far below $100, thin or broken liquidity"
+BNB Chain,USDe,100.0285,USDC,kyberswap,100.100734451112608121,
+BNB Chain,DAI,100.0056,USDC,velora,100.23894867963725312,
+BNB Chain,USDAT,100.1512,USDC,kyberswap,99.753367169253816152,
+none,USDG,,,,,"Not listed on Monad, Base, or BNB Chain"
+Celo,CADm,,,,,"Listed on Celo, not on Monad, Base, or BNB Chain"

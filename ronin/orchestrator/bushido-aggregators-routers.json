@@ -1,0 +1,520 @@
+{
+  "sourceSite": "https://bushido-dapp.onrender.com",
+  "pulledAt": "2026-12-25",
+  "note": "Read-only quote snapshot for Ronin. No swaps were submitted. Bushido ranks sources by quoted amount out, not by a separate slippage metric. The swap screen lets the user set slippage tolerance to 0.1%, 0.5%, or 1%, and 0.5% is the default.",
+  "selection": {
+    "rule": "Highest quoted amountOut wins.",
+    "veloraPreference": "Velora is preferred when it is within 20 bps of the best quote.",
+    "partnerFeeBps": 25,
+    "partnerFeeAppliesTo": [
+      "velora",
+      "kyberswap",
+      "zerox",
+      "oneinch"
+    ],
+    "partner": "0xBA397fAae1D5Fe10C0356f2e585bef34577ab111"
+  },
+  "slippageTolerance": {
+    "optionsPct": [
+      0.1,
+      0.5,
+      1
+    ],
+    "defaultPct": 0.5
+  },
+  "bushidoRouters": {
+    "Base": "0x99977791B2634b669967CeDe05D213fe555b3546",
+    "BNB Chain": "0x99977791B2634b669967CeDe05D213fe555b3546",
+    "Monad": "0x7779995984A2B01bac368c4Ee5142eBE39605973"
+  },
+  "chains": {
+    "Base": {
+      "chainId": 8453,
+      "sources": [
+        "aerodrome",
+        "uniswap",
+        "kyberswap",
+        "lifi",
+        "velora",
+        "coinbase",
+        "oneinch",
+        "fusion",
+        "zerox",
+        "zerion"
+      ],
+      "routers": {
+        "primary": "0x111111125421cA6dc452d289314280a0f8842A65",
+        "fallback1": "0x1231deb6f5749ef6ce6943a275a1d3e7486f4eae",
+        "fallback2": "0x6fF5693b99212Da76ad316178A184AB56D299b43",
+        "aerodromeV2": "0xcF77a3Ba9A5CA399B7c97c74d54e5b1Beb874E43"
+      },
+      "aggregatorRouters": {
+        "kyberswap": "0x6131B5fae19EA4f9D964eAc0408E4408b66337b5",
+        "lifi": "0x1231DEB6f5749EF6cE6943a275A1D3E7486F4EaE",
+        "velora": "0x6A000F20005980200259B80c5102003040001068",
+        "oneinch": "0x111111125421cA6dc452d289314280a0f8842A65",
+        "zerox": "0x0000000000001fF3684f28c67538d4D072C22734"
+      },
+      "rpcsListedOnSite": [
+        "https://mainnet.base.org",
+        "https://base.api.pocket.network",
+        "https://base.drpc.org",
+        "https://base-rpc.publicnode.com",
+        "https://base-mainnet.public.blastapi.io"
+      ]
+    },
+    "Monad": {
+      "chainId": 143,
+      "sources": [
+        "lifi",
+        "kyberswap",
+        "oneinch",
+        "fusion",
+        "zerox"
+      ],
+      "aggregatorRouters": {
+        "kyberswap": "0x6131B5fae19EA4f9D964eAc0408E4408b66337b5",
+        "lifi": "0x026F252016A7C47CDEf1F05a3Fc9E20C92a49C37"
+      },
+      "rpcsListedOnSite": [
+        "https://rpc.monad.xyz",
+        "https://monad-mainnet.drpc.org"
+      ]
+    },
+    "BNB Chain": {
+      "chainId": 56,
+      "sources": [
+        "lifi",
+        "kyberswap",
+        "velora",
+        "oneinch",
+        "zerox"
+      ],
+      "aggregatorRouters": {
+        "kyberswap": "0x6131B5fae19EA4f9D964eAc0408E4408b66337b5",
+        "lifi": "0x1231DEB6f5749EF6cE6943a275A1D3E7486F4EaE",
+        "velora": "0x6A000F20005980200259B80c5102003040001068",
+        "oneinch": "0x111111125421cA6dc452d289314280a0f8842A65",
+        "zerox": "0x0000000000001fF3684f28c67538d4D072C22734"
+      },
+      "rpcsListedOnSite": [
+        "https://bsc-rpc.publicnode.com",
+        "https://bsc-dataseed.bnbchain.org",
+        "https://bsc-mainnet.public.blastapi.io",
+        "https://bsc-dataseed.binance.org",
+        "https://bsc-dataseed1.defibit.io",
+        "https://bsc-dataseed1.ninicoin.io",
+        "https://bsc-dataseed2.binance.org",
+        "https://bsc-dataseed3.binance.org",
+        "https://bsc-dataseed4.binance.org",
+        "https://1rpc.io/bnb",
+        "https://bsc.drpc.org"
+      ]
+    }
+  },
+  "health": {
+    "keys": {
+      "uniswap": true,
+      "oneinch": true,
+      "fusion": true,
+      "zerion": true,
+      "coinbase": false,
+      "zerox": true
+    },
+    "coinbase": false
+  },
+  "quoteComparisons": [
+    {
+      "chain": "Base",
+      "pair": "USDC->USDT",
+      "amountIn": "1000",
+      "best": "kyberswap",
+      "bestAmountOut": "1000.688649",
+      "quotes": [
+        {
+          "source": "kyberswap",
+          "amountOut": "1000.688649",
+          "belowBestPct": "0.0000"
+        },
+        {
+          "source": "lifi",
+          "amountOut": "998.204441",
+          "belowBestPct": "0.2482"
+        },
+        {
+          "source": "velora",
+          "amountOut": "1000.684963",
+          "belowBestPct": "0.0004"
+        },
+        {
+          "source": "oneinch",
+          "amountOut": "996.682226",
+          "belowBestPct": "0.4004"
+        },
+        {
+          "source": "zerox",
+          "amountOut": "996.68205",
+          "belowBestPct": "0.4004"
+        },
+        {
+          "source": "zerion",
+          "amountOut": null,
+          "unavailable": "{\"error\":\"from is malformed. Cause: wallet.ZeroEVMAddress: zero address is not allowed\"}"
+        },
+        {
+          "source": "aerodrome",
+          "kind": "v2-stable",
+          "amountOut": "956.590787",
+          "belowBestPct": "4.4068"
+        },
+        {
+          "source": "aerodrome",
+          "kind": "v2-volatile",
+          "amountOut": "49.038571",
+          "belowBestPct": "95.0995"
+        }
+      ],
+      "ranked": [
+        "kyberswap",
+        "velora",
+        "lifi",
+        "oneinch",
+        "zerox",
+        "aerodrome v2-stable",
+        "aerodrome v2-volatile"
+      ]
+    },
+    {
+      "chain": "Base",
+      "pair": "USDC->DAI",
+      "amountIn": "1000",
+      "best": "velora",
+      "bestAmountOut": "1000.903184492256982836",
+      "quotes": [
+        {
+          "source": "kyberswap",
+          "amountOut": "1000.826276072390950912",
+          "belowBestPct": "0.0077"
+        },
+        {
+          "source": "lifi",
+          "amountOut": "998.42215387055942104",
+          "belowBestPct": "0.2479"
+        },
+        {
+          "source": "velora",
+          "amountOut": "1000.903184492256982836",
+          "belowBestPct": "0.0000"
+        },
+        {
+          "source": "oneinch",
+          "amountOut": "996.899624427036708576",
+          "belowBestPct": "0.4000"
+        },
+        {
+          "source": "zerox",
+          "amountOut": "996.90334489430189715",
+          "belowBestPct": "0.3996"
+        },
+        {
+          "source": "zerion",
+          "amountOut": null,
+          "unavailable": "{\"error\":\"from is malformed. Cause: wallet.ZeroEVMAddress: zero address is not allowed\"}"
+        },
+        {
+          "source": "aerodrome",
+          "kind": "v2-stable",
+          "amountOut": "987.821339",
+          "belowBestPct": "1.3070"
+        },
+        {
+          "source": "aerodrome",
+          "kind": "v2-volatile",
+          "amountOut": "4.677265",
+          "belowBestPct": "99.5327"
+        }
+      ],
+      "ranked": [
+        "velora",
+        "kyberswap",
+        "lifi",
+        "zerox",
+        "oneinch",
+        "aerodrome v2-stable",
+        "aerodrome v2-volatile"
+      ]
+    },
+    {
+      "chain": "Monad",
+      "pair": "USDC->AUSD",
+      "amountIn": "1000",
+      "best": "kyberswap",
+      "bestAmountOut": "1000.103172",
+      "quotes": [
+        {
+          "source": "kyberswap",
+          "amountOut": "1000.103172",
+          "belowBestPct": "0.0000"
+        },
+        {
+          "source": "lifi",
+          "amountOut": "997.602918",
+          "belowBestPct": "0.2500"
+        },
+        {
+          "source": "velora",
+          "amountOut": null,
+          "unavailable": "{\"error\": \"Invalid network. Supported chains: 1, 10, 56, 100, 130, 137, 146, 999, 4663, 8453, 42161, 43114\"}"
+        },
+        {
+          "source": "oneinch",
+          "amountOut": "996.092191",
+          "belowBestPct": "0.4011"
+        },
+        {
+          "source": "zerox",
+          "amountOut": "996.093525",
+          "belowBestPct": "0.4009"
+        },
+        {
+          "source": "zerion",
+          "amountOut": null,
+          "unavailable": "{\"error\":\"chain not supported by Zerion\"}"
+        }
+      ],
+      "ranked": [
+        "kyberswap",
+        "lifi",
+        "zerox",
+        "oneinch"
+      ]
+    },
+    {
+      "chain": "Monad",
+      "pair": "USDC->USDT0",
+      "amountIn": "1000",
+      "best": "kyberswap",
+      "bestAmountOut": "1000.274234",
+      "quotes": [
+        {
+          "source": "kyberswap",
+          "amountOut": "1000.274234",
+          "belowBestPct": "0.0000"
+        },
+        {
+          "source": "lifi",
+          "amountOut": "997.77355",
+          "belowBestPct": "0.2500"
+        },
+        {
+          "source": "velora",
+          "amountOut": null,
+          "unavailable": "{\"error\": \"Invalid network. Supported chains: 1, 10, 56, 100, 130, 137, 146, 999, 4663, 8453, 42161, 43114\"}"
+        },
+        {
+          "source": "oneinch",
+          "amountOut": "996.255053",
+          "belowBestPct": "0.4018"
+        },
+        {
+          "source": "zerox",
+          "amountOut": "996.253125",
+          "belowBestPct": "0.4020"
+        },
+        {
+          "source": "zerion",
+          "amountOut": null,
+          "unavailable": "{\"error\":\"chain not supported by Zerion\"}"
+        }
+      ],
+      "ranked": [
+        "kyberswap",
+        "lifi",
+        "oneinch",
+        "zerox"
+      ]
+    },
+    {
+      "chain": "Monad",
+      "pair": "USDC->mUSD",
+      "amountIn": "1000",
+      "best": "kyberswap",
+      "bestAmountOut": "1000.006078",
+      "quotes": [
+        {
+          "source": "kyberswap",
+          "amountOut": "1000.006078",
+          "belowBestPct": "0.0000"
+        },
+        {
+          "source": "lifi",
+          "amountOut": "1000.006078",
+          "belowBestPct": "0.0000"
+        },
+        {
+          "source": "velora",
+          "amountOut": null,
+          "unavailable": "{\"error\": \"Invalid network. Supported chains: 1, 10, 56, 100, 130, 137, 146, 999, 4663, 8453, 42161, 43114\"}"
+        },
+        {
+          "source": "oneinch",
+          "amountOut": "995.991787",
+          "belowBestPct": "0.4014"
+        },
+        {
+          "source": "zerox",
+          "amountOut": "995.993775",
+          "belowBestPct": "0.4012"
+        },
+        {
+          "source": "zerion",
+          "amountOut": null,
+          "unavailable": "{\"error\":\"chain not supported by Zerion\"}"
+        }
+      ],
+      "ranked": [
+        "kyberswap",
+        "lifi",
+        "zerox",
+        "oneinch"
+      ]
+    },
+    {
+      "chain": "Monad",
+      "pair": "USDC->USDat",
+      "amountIn": "1000",
+      "best": "kyberswap",
+      "bestAmountOut": "1002.417528",
+      "quotes": [
+        {
+          "source": "kyberswap",
+          "amountOut": "1002.417528",
+          "belowBestPct": "0.0000"
+        },
+        {
+          "source": "lifi",
+          "amountOut": "999.916853",
+          "belowBestPct": "0.2495"
+        },
+        {
+          "source": "velora",
+          "amountOut": null,
+          "unavailable": "{\"error\": \"Invalid network. Supported chains: 1, 10, 56, 100, 130, 137, 146, 999, 4663, 8453, 42161, 43114\"}"
+        },
+        {
+          "source": "oneinch",
+          "amountOut": "998.402498",
+          "belowBestPct": "0.4005"
+        },
+        {
+          "source": "zerox",
+          "amountOut": "998.39775",
+          "belowBestPct": "0.4010"
+        },
+        {
+          "source": "zerion",
+          "amountOut": null,
+          "unavailable": "{\"error\":\"chain not supported by Zerion\"}"
+        }
+      ],
+      "ranked": [
+        "kyberswap",
+        "lifi",
+        "oneinch",
+        "zerox"
+      ]
+    },
+    {
+      "chain": "BNB Chain",
+      "pair": "USDC->USDT",
+      "amountIn": "1000",
+      "best": "velora",
+      "bestAmountOut": "1000.37780171538765396",
+      "quotes": [
+        {
+          "source": "kyberswap",
+          "amountOut": "1000.374499812750104183",
+          "belowBestPct": "0.0003"
+        },
+        {
+          "source": "lifi",
+          "amountOut": "997.921170387107291369",
+          "belowBestPct": "0.2456"
+        },
+        {
+          "source": "velora",
+          "amountOut": "1000.37780171538765396",
+          "belowBestPct": "0.0000"
+        },
+        {
+          "source": "oneinch",
+          "amountOut": "996.37629378353601392",
+          "belowBestPct": "0.4000"
+        },
+        {
+          "source": "zerox",
+          "amountOut": "996.384656405398481025",
+          "belowBestPct": "0.3992"
+        },
+        {
+          "source": "zerion",
+          "amountOut": null,
+          "unavailable": "{\"error\":\"from is malformed. Cause: wallet.ZeroEVMAddress: zero address is not allowed\"}"
+        }
+      ],
+      "ranked": [
+        "velora",
+        "kyberswap",
+        "lifi",
+        "zerox",
+        "oneinch"
+      ]
+    },
+    {
+      "chain": "BNB Chain",
+      "pair": "USDC->DAI",
+      "amountIn": "1000",
+      "best": "velora",
+      "bestAmountOut": "997.469265160837303823",
+      "quotes": [
+        {
+          "source": "kyberswap",
+          "amountOut": "997.376367005937290941",
+          "belowBestPct": "0.0093"
+        },
+        {
+          "source": "lifi",
+          "amountOut": "995.14911686921993658",
+          "belowBestPct": "0.2326"
+        },
+        {
+          "source": "velora",
+          "amountOut": "997.469265160837303823",
+          "belowBestPct": "0.0000"
+        },
+        {
+          "source": "oneinch",
+          "amountOut": "993.698764703265004215",
+          "belowBestPct": "0.3780"
+        },
+        {
+          "source": "zerox",
+          "amountOut": "993.507144642441408",
+          "belowBestPct": "0.3972"
+        },
+        {
+          "source": "zerion",
+          "amountOut": null,
+          "unavailable": "{\"error\":\"from is malformed. Cause: wallet.ZeroEVMAddress: zero address is not allowed\"}"
+        }
+      ],
+      "ranked": [
+        "velora",
+        "kyberswap",
+        "lifi",
+        "oneinch",
+        "zerox"
+      ]
+    }
+  ]
+}
