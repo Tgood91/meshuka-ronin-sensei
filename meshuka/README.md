@@ -39,4 +39,4 @@ forge build
 forge test --fuzz-runs 50000
 ```
 
-Optimizer runs: 7101. `via_ir` is enabled because the verdict hash otherwise hits stack-too-deep.
+Optimizer runs: 7777. `via_ir` is enabled because the verdict hash otherwise hits stack-too-deep.

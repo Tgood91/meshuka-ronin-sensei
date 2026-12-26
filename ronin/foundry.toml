@@ -5,9 +5,9 @@ libs = ["lib"]
 test = "test"
 solc_version = "0.8.28"
 optimizer = true
-optimizer_runs = 7101
+optimizer_runs = 7777
 evm_version = "cancun"
 via_ir = false
 
 [fuzz]
-runs = 256
+runs = 50000

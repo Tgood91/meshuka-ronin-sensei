@@ -61,10 +61,10 @@ AUSD on Base and Monad is named because Agora's contract deployments page lists 
 export PATH="$HOME/.foundry/bin:$PATH"
 cd /workspace/ronin-erc8004
 forge build
-forge test
+forge test --fuzz-runs 50000
 ```
 
-Optimizer runs: 7101. Do not deploy or broadcast.
+Optimizer runs: 7777. Fuzz runs: 50,000. Do not deploy or broadcast.
 
 ## Stablecoin set
 

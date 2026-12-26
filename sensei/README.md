@@ -39,8 +39,10 @@ The earlier off-kernel review record (request, submit, close) is replaced by thi
 
 ```
 forge build
-forge test
+forge test --fuzz-runs 50000
 ```
+
+Optimizer runs: 7777. Fuzz runs: 50,000.
 
 Nothing here has been deployed, signed, or swapped.
 
