@@ -1,0 +1,24 @@
+[profile.default]
+src = "src"
+out = "out"
+test = "test"
+script = "script"
+libs = ["../meshuka/lib"]
+allow_paths = [".."]
+remappings = [
+    "forge-std/=../meshuka/lib/forge-std/src/",
+    "meshuka/=../meshuka/src/",
+    "ronin/=../ronin/src/",
+    "sensei/=../sensei/src/"
+]
+solc_version = "0.8.28"
+optimizer = true
+optimizer_runs = 7777
+evm_version = "cancun"
+via_ir = true
+
+[fuzz]
+runs = 50000
+
+[invariant]
+runs = 256

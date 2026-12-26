@@ -1,0 +1,18 @@
+# Build artifacts
+out/
+cache/
+broadcast/
+
+# Git metadata
+.git/
+.gitmodules
+
+# Secrets and local env
+.env
+.env.*
+*.pem
+*.key
+
+# Archives and editor files
+*.zip
+.DS_Store

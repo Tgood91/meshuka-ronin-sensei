@@ -26,8 +26,8 @@ import {IERC8183} from "./interfaces/IERC8183.sol";
 /// - Fee cap is 500 bps.
 /// - A real-world cash-out is capped at 20,000 Silver per player per UTC day.
 /// - The underground broker is in-game cash only and cannot settle in the real world.
-/// - Intended network is Base Sepolia (84532). Base mainnet (8453) and Ethereum
-///   mainnet (1) are refused. Local Foundry chain 31337 is allowed for tests.
+/// - Base mainnet (8453), Ethereum mainnet (1), Base Sepolia (84532), and local
+///   Foundry chain (31337) are allowed. Signed chainId must match block.chainid.
 contract MeshukaEvaluator {
     uint256 public constant MICRO_USDC_PER_SILVER = 5000;
     uint256 public constant GOLDEN_CASES_DRIFT_MICRO_USDC = 1000;
@@ -95,7 +95,6 @@ contract MeshukaEvaluator {
     error ExpiredVerdict();
     error WrongKernel();
     error WrongChain();
-    error MainnetRefused();
     error Replay();
     error DeliverableMismatch();
     error NotEvaluator();
@@ -168,7 +167,6 @@ contract MeshukaEvaluator {
     ///         Invalid signatures, replays, and wrong-chain claims revert and do
     ///         not change the job.
     function evaluate(Verdict calldata v, bytes calldata signature) external returns (uint8 verdict) {
-        _refuseMainnet();
         if (v.chainId != block.chainid) revert WrongChain();
         if (v.kernel != address(kernel)) revert WrongKernel();
         if (block.timestamp > v.expiry) revert ExpiredVerdict();
@@ -247,12 +245,6 @@ contract MeshukaEvaluator {
             if (already > PLAYER_DAILY_CASHOUT_CAP_SILVER - v.silverAmount) return false;
         }
         return true;
-    }
-
-    function _refuseMainnet() internal view {
-        if (block.chainid == BASE_MAINNET_CHAIN_ID || block.chainid == ETHEREUM_MAINNET_CHAIN_ID) {
-            revert MainnetRefused();
-        }
     }
 
     function _recover(bytes32 digest, bytes calldata signature) internal pure returns (address) {

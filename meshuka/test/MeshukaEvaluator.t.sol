@@ -317,14 +317,26 @@ contract MeshukaEvaluatorTest is Test {
         assertEq(token.balanceOf(client), 1_000_000_000);
     }
 
-    function test_mainnetChainIsRefused() public {
-        (uint256 jobId, bytes32 deliverable) = _submittedJob();
-        MeshukaEvaluator.Verdict memory v = _baseVerdict(jobId, deliverable);
+    function test_baseAndEthereumMainnetAllowed() public {
+        (uint256 baseJobId, bytes32 baseDeliverable) = _submittedJob();
         vm.chainId(8453);
-        v.chainId = 8453;
-        bytes memory mainnetSig = _sign(v, SIGNER_PK);
-        vm.expectRevert(MeshukaEvaluator.MainnetRefused.selector);
-        evaluator.evaluate(v, mainnetSig);
+        MeshukaEvaluator.Verdict memory baseVerdict = _baseVerdict(baseJobId, baseDeliverable);
+        baseVerdict.chainId = 8453;
+        bytes memory baseSig = _sign(baseVerdict, SIGNER_PK);
+        uint8 baseRes = evaluator.evaluate(baseVerdict, baseSig);
+        assertEq(baseRes, evaluator.VERDICT_COMPLETE());
+        assertEq(uint8(_status(baseJobId)), uint8(IERC8183.JobStatus.Completed));
+
+        vm.chainId(1);
+        (uint256 ethJobId, bytes32 ethDeliverable) = _submittedJob();
+        MeshukaEvaluator.Verdict memory ethVerdict = _baseVerdict(ethJobId, ethDeliverable);
+        ethVerdict.chainId = 1;
+        ethVerdict.nonce = 2;
+        ethVerdict.idempotencyKey = keccak256("idem-eth-mainnet");
+        bytes memory ethSig = _sign(ethVerdict, SIGNER_PK);
+        uint8 ethRes = evaluator.evaluate(ethVerdict, ethSig);
+        assertEq(ethRes, evaluator.VERDICT_COMPLETE());
+        assertEq(uint8(_status(ethJobId)), uint8(IERC8183.JobStatus.Completed));
     }
 
     function test_onlyEvaluatorMayComplete() public {
