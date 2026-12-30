@@ -250,6 +250,33 @@ contract AcpStandardsTest is Test {
         script.deploy(c);
     }
 
+    function test_defaultsExistOnlyForBaseAndBaseSepolia() public view {
+        (address usdc, address reputation, address identity) = script.defaults(8453);
+        assertEq(usdc, 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913);
+        assertEq(reputation, 0x8004BAa17C55a88189AE136b182e5fdA19dE9b63);
+        assertEq(identity, 0x8004A169FB4a3325136EB29fA0ceB6D2e539a432);
+
+        (usdc, reputation, identity) = script.defaults(84532);
+        assertEq(usdc, 0x036CbD53842c5426634e7929541eC2318f3dCF7e);
+        assertEq(reputation, 0x8004B663056A597Dffe9eCcC1965A193B7388713);
+        assertEq(identity, 0x8004A818BFB912233c491871b3d84c89A494BD9e);
+
+        (usdc, reputation, identity) = script.defaults(1);
+        assertEq(usdc, address(0));
+        assertEq(reputation, address(0));
+        assertEq(identity, address(0));
+    }
+
+    function test_deployRefusesAnotherIdentityRegistry() public {
+        DeployAcp.Config memory c = _config(); // its registry is a mock, not the shared one
+        uint256[2] memory chains = [uint256(8453), 84532];
+        for (uint256 i; i < chains.length; i++) {
+            vm.chainId(chains[i]);
+            vm.expectRevert("REPUTATION_REGISTRY uses another identity registry");
+            script.deploy(c);
+        }
+    }
+
     // ---- ERC-8183 job data
 
     function test_descriptionIsStored() public {

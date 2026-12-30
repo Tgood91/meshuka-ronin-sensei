@@ -49,18 +49,44 @@ BASE_RPC_URL=https://mainnet.base.org forge test --match-contract AcpBaseForkRel
 | `RONIN_PROVIDER` | yes | Submits records and receives payment |
 | `MAX_BUDGET` | yes | Per-job USDC cap in micro-USDC (`1` .. `100000000`, e.g. `10000000` = 10 USDC) |
 | `DEPLOYER_PRIVATE_KEY` | optional | Omit when using `--account deployer` (encrypted keystore) or `--ledger` |
-| `PAYMENT_TOKEN` | off Base only | Defaults to Base USDC (`0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`) |
-| `REPUTATION_REGISTRY` | off Base only | Defaults to the shared ERC-8004 Base registry (`address(0)` disables reputation) |
+| `PAYMENT_TOKEN` | other networks only | Always USDC on Base (`0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`) and Base Sepolia |
+| `REPUTATION_REGISTRY` | other networks only | Defaults to the shared ERC-8004 registry on Base and Base Sepolia (`address(0)` disables reputation) |
 
 All sensitive roles must be distinct (`ADMIN_ADDRESS != TREASURY_ADDRESS`, etc.), or the script aborts before broadcasting.
 
 ### Recommended: Encrypted Foundry keystore (`--account deployer`)
 
-Import a funded burner deployer key locally (encrypted at rest, never stored in plaintext env):
+Create a new burner wallet locally (encrypted at rest, never stored in plaintext env), or import a key you already have:
 
 ```bash
-cast wallet import deployer --interactive
+mkdir -p ~/.foundry/keystores
+cast wallet new ~/.foundry/keystores deployer   # new wallet
+cast wallet import deployer --interactive       # or: existing key
 ```
+
+The wallet needs some ETH on the target network, even for a dry run.
+
+### Try it on Base Sepolia (`84532`) first
+
+Set the same variables as below, with test-only wallets. The script fills in the test USDC and the shared registries. Leave out `--broadcast` for a dry run.
+
+```bash
+cd acp
+forge script script/DeployAcp.s.sol:DeployAcp \
+  --rpc-url https://sepolia.base.org \
+  --account deployer \
+  --broadcast -vv
+```
+
+| Base Sepolia | Address |
+|---|---|
+| USDC (test) | `0x036CbD53842c5426634e7929541eC2318f3dCF7e` |
+| ERC-8004 reputation registry | `0x8004B663056A597Dffe9eCcC1965A193B7388713` |
+| ERC-8004 identity registry | `0x8004A818BFB912233c491871b3d84c89A494BD9e` |
+
+You also need test USDC from Circle's faucet, and a Ronin agent registered in the Sepolia identity registry.
+
+### Base Mainnet
 
 Dry-run simulation:
 
