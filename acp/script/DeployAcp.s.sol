@@ -23,8 +23,8 @@ interface IERC20Decimals {
 ///   ACP_OWNER            — final owner of the evaluator and Sensei (use a Safe)
 /// These four addresses must all be different.
 ///
-/// Optional on Base Mainnet, required elsewhere:
-///   PAYMENT_TOKEN        — defaults to Base USDC
+/// Optional on Base Mainnet and Base Sepolia, required elsewhere:
+///   PAYMENT_TOKEN        — defaults to Circle's USDC on that network
 ///   REPUTATION_REGISTRY  — defaults to the shared ERC-8004 reputation registry.
 ///                          Set to the zero address to turn reputation off.
 ///
@@ -34,6 +34,11 @@ contract DeployAcp is Script {
     address public constant BASE_MAINNET_USDC = 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913;
     address public constant BASE_REPUTATION_REGISTRY = 0x8004BAa17C55a88189AE136b182e5fdA19dE9b63;
     address public constant BASE_IDENTITY_REGISTRY = 0x8004A169FB4a3325136EB29fA0ceB6D2e539a432;
+
+    uint256 public constant BASE_SEPOLIA = 84532;
+    address public constant BASE_SEPOLIA_USDC = 0x036CbD53842c5426634e7929541eC2318f3dCF7e;
+    address public constant BASE_SEPOLIA_REPUTATION_REGISTRY = 0x8004B663056A597Dffe9eCcC1965A193B7388713;
+    address public constant BASE_SEPOLIA_IDENTITY_REGISTRY = 0x8004A818BFB912233c491871b3d84c89A494BD9e;
 
     struct Config {
         uint256 deployerPk;
@@ -52,19 +57,32 @@ contract DeployAcp is Script {
     }
 
     function run() external returns (DeployedAcp memory) {
-        bool isBase = block.chainid == BASE_MAINNET;
+        (address usdc, address reputation, address identity) = defaults(block.chainid);
+        bool known = identity != address(0);
         return deploy(
             Config({
                 deployerPk: vm.envUint("DEPLOYER_PRIVATE_KEY"),
-                paymentToken: isBase ? vm.envOr("PAYMENT_TOKEN", BASE_MAINNET_USDC) : vm.envAddress("PAYMENT_TOKEN"),
+                paymentToken: known ? vm.envOr("PAYMENT_TOKEN", usdc) : vm.envAddress("PAYMENT_TOKEN"),
                 serverSigner: vm.envAddress("SERVER_SIGNER"),
                 roninProvider: vm.envAddress("RONIN_PROVIDER"),
                 owner: vm.envAddress("ACP_OWNER"),
-                reputation: isBase
-                    ? vm.envOr("REPUTATION_REGISTRY", BASE_REPUTATION_REGISTRY)
+                reputation: known
+                    ? vm.envOr("REPUTATION_REGISTRY", reputation)
                     : vm.envAddress("REPUTATION_REGISTRY")
             })
         );
+    }
+
+    /// @notice USDC and the shared ERC-8004 registries for a network, or zeros if it has no defaults.
+    function defaults(uint256 chainId)
+        public
+        pure
+        returns (address usdc, address reputation, address identity)
+    {
+        if (chainId == BASE_MAINNET) return (BASE_MAINNET_USDC, BASE_REPUTATION_REGISTRY, BASE_IDENTITY_REGISTRY);
+        if (chainId == BASE_SEPOLIA) {
+            return (BASE_SEPOLIA_USDC, BASE_SEPOLIA_REPUTATION_REGISTRY, BASE_SEPOLIA_IDENTITY_REGISTRY);
+        }
     }
 
     function deploy(Config memory c) public returns (DeployedAcp memory d) {
@@ -129,9 +147,10 @@ contract DeployAcp is Script {
         require(IERC20Decimals(c.paymentToken).decimals() == 6, "PAYMENT_TOKEN must have 6 decimals");
         if (c.reputation == address(0)) return;
         require(c.reputation.code.length != 0, "REPUTATION_REGISTRY has no code on this chain");
-        if (block.chainid == BASE_MAINNET) {
+        (,, address identity) = defaults(block.chainid);
+        if (identity != address(0)) {
             require(
-                IERC8004Reputation(c.reputation).getIdentityRegistry() == BASE_IDENTITY_REGISTRY,
+                IERC8004Reputation(c.reputation).getIdentityRegistry() == identity,
                 "REPUTATION_REGISTRY uses another identity registry"
             );
         }

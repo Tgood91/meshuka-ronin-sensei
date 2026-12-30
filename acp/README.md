@@ -25,6 +25,24 @@ forge build
 forge test --fuzz-runs 50000
 ```
 
+## Try it on Base Sepolia (`84532`) first
+
+The script fills in the test USDC and the shared ERC-8004 registries, so only the role variables below are needed. Leave out `--broadcast` for a dry run.
+
+```bash
+cd acp
+export DEPLOYER_PRIVATE_KEY=0x... SERVER_SIGNER=0x... RONIN_PROVIDER=0x... ACP_OWNER=0x...
+forge script script/DeployAcp.s.sol:DeployAcp --rpc-url https://sepolia.base.org --broadcast -vv
+```
+
+| Base Sepolia | Address |
+|---|---|
+| USDC (test) | `0x036CbD53842c5426634e7929541eC2318f3dCF7e` |
+| ERC-8004 reputation registry | `0x8004B663056A597Dffe9eCcC1965A193B7388713` |
+| ERC-8004 identity registry | `0x8004A818BFB912233c491871b3d84c89A494BD9e` |
+
+You need Base Sepolia ETH in the burner, test USDC from Circle's faucet, and a Ronin agent registered in the Sepolia identity registry. Use test-only keys.
+
 ## Deploy to Base Mainnet (`8453`)
 
 | Variable | Needed | What it is |
@@ -33,8 +51,8 @@ forge test --fuzz-runs 50000
 | `SERVER_SIGNER` | yes | Signs Meshuka's verdicts (a key or an ERC-1271 contract) |
 | `RONIN_PROVIDER` | yes | Submits records and receives payment |
 | `ACP_OWNER` | yes | Final owner of the evaluator and Sensei. Use a Safe |
-| `PAYMENT_TOKEN` | off Base only | Defaults to Base USDC |
-| `REPUTATION_REGISTRY` | off Base only | Defaults to the shared registry. The zero address turns reputation off |
+| `PAYMENT_TOKEN` | other networks only | Defaults to USDC on Base and Base Sepolia |
+| `REPUTATION_REGISTRY` | other networks only | Defaults to the shared registry on Base and Base Sepolia. The zero address turns reputation off |
 
 The deployer, signer, provider and owner must be four different addresses, or the script stops.
 
