@@ -138,6 +138,7 @@ contract IdentityRegistry {
     ///         The new wallet must prove control with an EIP-712 signature (EOA) or ERC-1271 (contract).
     /// @dev Typed data: AgentWalletSet(uint256 agentId,address newWallet,address owner,uint256 nonce,uint256 deadline).
     ///      Domain: name "ERC8004IdentityRegistry", version "1". Deadline may be at most 5 minutes ahead.
+    ///      The shared ERC-8004 registry signs the same struct without `nonce`, so signatures are not interchangeable.
     function setAgentWallet(uint256 agentId, address newWallet, uint256 deadline, bytes calldata signature) external {
         _requireAuthorized(agentId);
         if (newWallet == address(0)) revert BadWallet();

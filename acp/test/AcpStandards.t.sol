@@ -235,6 +235,21 @@ contract AcpStandardsTest is Test {
         script.deploy(c);
 
         c = _config();
+        c.operator = c.serverSigner;
+        vm.expectRevert("OPERATOR_ADDRESS is SERVER_SIGNER");
+        script.deploy(c);
+
+        c = _config();
+        c.operator = c.roninProvider;
+        vm.expectRevert("OPERATOR_ADDRESS is RONIN_PROVIDER");
+        script.deploy(c);
+
+        c = _config();
+        c.operator = deployer;
+        vm.expectRevert("OPERATOR_ADDRESS is the deployer");
+        script.deploy(c);
+
+        c = _config();
         c.maxBudget = 0;
         vm.expectRevert("MAX_BUDGET out of range");
         script.deploy(c);

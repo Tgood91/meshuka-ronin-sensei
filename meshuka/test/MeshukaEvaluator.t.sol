@@ -506,6 +506,25 @@ contract MeshukaEvaluatorTest is Test {
         assertEq(evaluator.evaluate(v, _sign(v, SIGNER_PK)), evaluator.VERDICT_COMPLETE());
     }
 
+    function test_deployerCannotBindClientOnceOwnerHasChosen() public {
+        address owner = address(0x5AFE);
+        MeshukaEvaluator fresh = new MeshukaEvaluator(evaluator.kernel(), evaluator.serverSigner(), owner);
+        fresh.bindAllowedClient(client);
+
+        vm.prank(owner);
+        fresh.setAllowedClient(address(0));
+        vm.expectRevert(MeshukaEvaluator.AlreadyBound.selector);
+        fresh.bindAllowedClient(address(0xE711));
+        assertEq(fresh.allowedClient(), address(0));
+
+        // The owner's own choice before any binding also ends the deployer's turn.
+        fresh = new MeshukaEvaluator(evaluator.kernel(), evaluator.serverSigner(), owner);
+        vm.prank(owner);
+        fresh.setAllowedClient(address(0));
+        vm.expectRevert(MeshukaEvaluator.AlreadyBound.selector);
+        fresh.bindAllowedClient(address(0xE711));
+    }
+
     function test_inGameSilverAboveCapReverts() public {
         uint256 tooMuchSilver = 20_001;
         (uint256 jobId, bytes32 deliverable) = _submittedJob(tooMuchSilver * 5000);

@@ -29,7 +29,9 @@ Nothing here has been deployed or broadcast. The evaluator works only on Base (8
 - Signed chain id must match the current chain.
 - The signing domain is readable through ERC-5267 (`eip712Domain`). It is still `MeshukaVerdict`, version `1`.
 
-A signed complete either pays or reverts. Only a signed reject rejects a job. A revert leaves the job and the nonce unused, so the same verdict can be sent again, for example the day after a player hits the daily cap.
+A signed complete either pays or reverts. Only a signed reject rejects a job. A revert leaves the job and the nonce unused, so the same verdict can be sent again, for example the day after a player hits the daily cap. It must still arrive before the job's refund deadline (`evaluationDeadline` on the kernel), or the job can be refunded instead of paid.
+
+Only jobs opened by `allowedClient` are judged. The deployer can set it once; after that only the owner can change it. Zero allows any client.
 
 The hook blocks `complete` unless the evaluator recorded a completion verdict, and blocks evaluator `reject` unless it recorded a rejection. The client may still reject an Open job. `claimRefund` is not hookable.
 

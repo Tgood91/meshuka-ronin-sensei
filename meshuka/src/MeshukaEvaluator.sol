@@ -85,7 +85,10 @@ contract MeshukaEvaluator is Ownable2Step, EIP712 {
     IERC8183 public immutable kernel;
     address public immutable initializer;
     address public serverSigner;
+    /// @notice Only client whose jobs can be judged. Zero allows any client.
     address public allowedClient;
+    /// @notice True once allowedClient was chosen, after which only the owner can change it.
+    bool public allowedClientBound;
 
     mapping(uint256 => uint8) public jobVerdict;
     mapping(uint256 => bytes32) public jobVerdictHash;
@@ -133,17 +136,20 @@ contract MeshukaEvaluator is Ownable2Step, EIP712 {
         serverSigner = serverSigner_;
     }
 
-    /// @notice One-time binding for DeployAcp to pin allowedClient atomically while owner() is already admin.
+    /// @notice One-time binding for DeployAcp to pin allowedClient while owner() is already admin.
+    /// @dev Stays used up even if the owner later clears allowedClient, so the deployer keeps no power.
     function bindAllowedClient(address client_) external {
         if (msg.sender != initializer && msg.sender != owner()) revert NotInitializer();
-        if (allowedClient != address(0)) revert AlreadyBound();
+        if (allowedClientBound) revert AlreadyBound();
         if (client_ == address(0)) revert ZeroAddress();
+        allowedClientBound = true;
         allowedClient = client_;
         emit AllowedClientUpdated(address(0), client_);
     }
 
     function setAllowedClient(address newClient) external onlyOwner {
         emit AllowedClientUpdated(allowedClient, newClient);
+        allowedClientBound = true;
         allowedClient = newClient;
     }
 
