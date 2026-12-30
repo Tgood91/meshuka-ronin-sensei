@@ -8,7 +8,8 @@ import {IACPHook} from "meshuka/interfaces/IACPHook.sol";
 import {MeshukaEvaluator} from "meshuka/MeshukaEvaluator.sol";
 import {MeshukaVerdictHook} from "meshuka/MeshukaVerdictHook.sol";
 import {MockUSDC} from "meshuka/mocks/MockUSDC.sol";
-import {IdentityRegistry} from "ronin/IdentityRegistry.sol";
+import {IERC8004Reputation} from "meshuka/interfaces/IERC8004.sol";
+import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {SenseiCoordinator} from "sensei/SenseiCoordinator.sol";
 
 contract FeeOnTransferToken {
@@ -63,7 +64,6 @@ contract AcpIntegrationTest is Test {
     MeshukaEvaluator internal evaluator;
     MeshukaVerdictHook internal hook;
     SenseiCoordinator internal sensei;
-    IdentityRegistry internal registry;
 
     function setUp() public {
         vm.chainId(8453); // Base Mainnet
@@ -72,11 +72,10 @@ contract AcpIntegrationTest is Test {
         usdc = new MockUSDC();
         kernel = new AcpKernel(address(usdc));
         evaluator = new MeshukaEvaluator(kernel, serverSigner);
-        hook = new MeshukaVerdictHook(kernel, evaluator);
         sensei = new SenseiCoordinator(address(kernel), roninProvider, address(evaluator));
+        hook = new MeshukaVerdictHook(kernel, evaluator, address(sensei), IERC8004Reputation(address(0)));
         sensei.setJobHook(address(hook));
         sensei.setPaymentToken(address(usdc));
-        registry = new IdentityRegistry();
 
         usdc.mint(address(sensei), 1_000_000_000);
     }
@@ -88,9 +87,6 @@ contract AcpIntegrationTest is Test {
     }
 
     function test_endToEndBaseMainnetSenseiRoninMeshukaComplete() public {
-        uint256 roninAgentId = registry.register("ipfs://ronin");
-        assertEq(roninAgentId, 0);
-
         bytes32 recordHash = keccak256("epoch-1-base-record");
         uint256 jobId = sensei.openEpochJob(1, 8453, recordHash);
         uint256 budget = 50_000; // 10 Silver * 5000 micro-USDC
@@ -124,7 +120,7 @@ contract AcpIntegrationTest is Test {
         assertEq(usdc.balanceOf(roninProvider), budget);
     }
 
-    function test_endToEndBaseMainnetPolicyRejectRefundsSensei() public {
+    function test_endToEndBaseMainnetSignedRejectRefundsSensei() public {
         bytes32 recordHash = keccak256("epoch-2-base-record");
         uint256 jobId = sensei.openEpochJob(2, 8453, recordHash);
         uint256 budget = 50_000;
@@ -138,12 +134,12 @@ contract AcpIntegrationTest is Test {
             kernel: address(kernel),
             jobId: jobId,
             deliverable: recordHash,
-            decision: evaluator.DECISION_COMPLETE(),
+            decision: evaluator.DECISION_REJECT(),
             player: player,
             silverAmount: 10,
             microUsdcPerSilver: 5000,
             microUsdcAmount: budget,
-            feeBps: 501, // exceeds MAX_FEE_BPS -> evaluator rejects
+            feeBps: 250,
             channel: evaluator.CHANNEL_STANDARD(),
             settlement: evaluator.SETTLEMENT_IN_GAME(),
             nonce: 2,
@@ -172,7 +168,7 @@ contract AcpIntegrationTest is Test {
     function test_reentrantHookIsBlocked() public {
         ReentrantHook badHook = new ReentrantHook(kernel);
         uint256 jobId = kernel.createJob(roninProvider, address(evaluator), block.timestamp + 1 days, "reent", address(badHook));
-        vm.expectRevert(AcpKernel.Reentrancy.selector);
+        vm.expectRevert(ReentrancyGuard.ReentrancyGuardReentrantCall.selector);
         kernel.setBudget(jobId, 100, "");
     }
 

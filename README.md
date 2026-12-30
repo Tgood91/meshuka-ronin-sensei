@@ -8,7 +8,7 @@ This repository holds the three agents and the ERC-8183 jobs that connect them.
 
 Each of those folders, and this root, has a `.dockerignore` so build output, git metadata, secrets, and zip archives stay out of a Docker build context.
 
-Nothing in this repository has been deployed, signed, or swapped. The job kernel used by the tests is the local mock in `meshuka/src/mocks/MockERC8183.sol`, copied into `sensei/test/mocks/` for Sensei's tests. It is not a production escrow.
+Nothing in this repository has been deployed, signed, or swapped. The job kernel used by the tests is the local mock in `meshuka/src/mocks/MockERC8183.sol`, copied into `sensei/test/mocks/` for Sensei's tests. It is not a production escrow. The production kernel is `acp/src/AcpKernel.sol`.
 
 ## Roles on a job
 
@@ -76,32 +76,34 @@ The local kernel uses these statuses, in this order:
 
 ## Job flow
 
-1. Configure the roles. The owner sets the kernel, the Ronin provider, and the Meshuka evaluator, either in the Sensei constructor or later with `setKernel`, `setRoninProvider`, and `setMeshukaEvaluator`. `setJobHook` can attach an optional ERC-8183 hook, such as Meshuka's verdict hook. `setPaymentToken` sets the escrow token. Only the mock USDC is used, and only in tests.
+1. Configure the roles. The owner sets the kernel, the Ronin provider, and the Meshuka evaluator, either in the Sensei constructor or later with `setKernel`, `setRoninProvider`, and `setMeshukaEvaluator`. `setJobHook` can attach an optional ERC-8183 hook, such as Meshuka's verdict hook. `setPaymentToken` sets the escrow token. `setKernel` stops working once the first job is opened, because job ids belong to one kernel.
 
 2. Open the job. The owner calls `openEpochJob(epoch, chainId, recordHash)`. The default expiry is one day after the call. `openEpochJob(epoch, chainId, recordHash, expiredAt)` sets an explicit expiry. Sensei calls `createJob(ronin, meshuka, expiredAt, description, hook)`. The new job starts Open, with Sensei as client, Ronin as provider, and Meshuka as evaluator.
 
 3. Fund the job. The owner calls `fundEpochJob(jobId, budget)`. Sensei, as the client, calls `setBudget` and then `fund`. The escrow token is pulled from Sensei, so Sensei must already hold the budget and must have a payment token set. The budget must be nonzero. Funding moves the job from Open to Funded.
 
-4. Submit the record. Ronin, and only the provider, calls `submit(jobId, deliverable, "")` on the kernel. That moves the job from Funded to Submitted. `deliverableMatches(jobId)` is true when the submitted deliverable equals the record hash Sensei stored. A mismatch is only reported. Sensei does not reject the job for a mismatch. The job stays Submitted so Meshuka can judge it.
+4. Submit the record. Ronin, and only the provider, calls `submit(jobId, deliverable, "")` on the kernel. That moves the job from Funded to Submitted. `deliverableMatches(jobId)` is true when the submitted deliverable equals the record hash Sensei stored. With Meshuka's verdict hook attached, a wrong record cannot be submitted at all: the call reverts with `WrongRecord` and Ronin can send the right one. Without the hook a mismatch is only reported.
 
 5. Judge the job. Meshuka completes or rejects the submitted job. On the mock kernel, completion pays the provider, and an evaluator rejection of a funded or submitted job refunds the client.
 
 Sensei can cancel a job that is still Open by calling `rejectOpenEpochJob(jobId, reason)`. That is the client's reject, and it is refused after funding.
 
+Refunds from rejected and expired jobs return to the Sensei contract. The owner takes them out with `withdraw(token, to, amount)`.
+
 ## Checks before a job opens
 
 `openEpochJob` reverts when:
 
-- the caller is not the owner (`NotOwner`)
+- the caller is not the owner (`OwnableUnauthorizedAccount`)
 - the kernel is unset (`KernelUnset`)
 - the Ronin provider is unset (`ProviderUnset`)
 - the Meshuka evaluator is unset (`EvaluatorUnset`)
 - the epoch is 0 or greater than 6 (`BadEpoch`)
 - the chain is not Base 8453, Monad 143, or BNB Chain 56 (`BadChain`)
 - the record hash is zero (`EmptyRecord`)
-- the same epoch, chain, and record hash already has a job (`DuplicateRecord`)
+- the same epoch, chain, and record hash already has a live or completed job (`DuplicateRecord`)
 
-The duplicate key is `keccak256(abi.encode(epoch, chainId, recordHash))`, exposed as `recordKey`. A different record hash for the same epoch and chain is allowed. The duplicate slot stays taken even if that Open job is later rejected.
+The duplicate key is `keccak256(abi.encode(epoch, chainId, recordHash))`, exposed as `recordKey`. A different record hash for the same epoch and chain is allowed. The same record can be opened again after its job was rejected or expired.
 
 `fundEpochJob` reverts when the job id is not one Sensei opened (`UnknownJob`), the payment token is unset (`PaymentTokenUnset`), or the budget is zero (`ZeroBudget`).
 
@@ -109,6 +111,7 @@ The duplicate key is `keccak256(abi.encode(epoch, chainId, recordHash))`, expose
 
 - `getEpochJob(jobId)` returns the epoch, chain, record hash, provider, evaluator, requester, and open time that Sensei stored.
 - `jobStatus(jobId)` returns the current kernel status.
+- `expectedDeliverable(jobId)` returns the record hash Ronin must submit.
 - `deliverableMatches(jobId)` compares the kernel deliverable with the stored record hash.
 - `jobForRecord(recordKey)` returns the job id opened for that epoch, chain, and record hash, or 0.
 
@@ -247,6 +250,10 @@ From each project folder:
 forge test
 ```
 
-Sensei's suite has 21 tests. They cover job creation with the three roles, funding, Ronin submitting the record, a mismatched deliverable, provider-only submission, Sensei's inability to complete or reject a submitted or funded job, rejection while Open, evaluator completion and rejection, bad epoch, bad chain, empty record, unset roles, duplicates, owner-only calls, funding checks, and unknown jobs.
+Sensei's suite has 26 tests. They cover job creation with the three roles, funding, Ronin submitting the record, a mismatched deliverable, provider-only submission, Sensei's inability to complete or reject a submitted or funded job, rejection while Open, evaluator completion and rejection, bad epoch, bad chain, empty record, unset roles, duplicates, owner-only calls, funding checks, unknown jobs, withdrawals, two-step ownership, reopening a record, and the fixed kernel.
 
-Meshuka has 30 tests. Ronin has 36 tests. Those projects were not changed by the Sensei client work.
+Meshuka has 36 tests, Ronin has 36, and `acp` has 19, including an invariant test that the kernel always holds exactly the budgets of its live jobs.
+
+## License
+
+MIT, see `LICENSE`. `lib/openzeppelin-contracts` and each `lib/forge-std` keep their own licenses.
