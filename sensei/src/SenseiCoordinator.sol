@@ -54,6 +54,8 @@ contract SenseiCoordinator is Ownable2Step {
     uint256 public constant BASE_SWAP_SIZE_CENTS = 10;
     uint256 public constant DEFAULT_JOB_DURATION = 1 days;
     uint256 public constant MAX_JOB_DURATION = 7 days;
+    /// @notice Highest per-job budget the owner can ever allow: 100 USDC (6 decimals).
+    uint256 public constant MAX_ALLOWED_BUDGET = 100_000_000;
 
     bool public constant SWAPS_ENABLED = false;
     bool public constant BROADCAST_ENABLED = false;
@@ -102,6 +104,7 @@ contract SenseiCoordinator is Ownable2Step {
     error EmptyRecord();
     error ZeroBudget();
     error ExceedsMaxBudget(uint256 budget, uint256 maxBudget);
+    error MaxBudgetTooHigh(uint256 requested, uint256 allowed);
     error RetiredProvider();
     error DuplicateRecord(uint256 existingJobId);
     error UnknownJob();
@@ -126,7 +129,7 @@ contract SenseiCoordinator is Ownable2Step {
         }
         if (kernel_.code.length == 0) revert InvalidKernel();
         if (jobHook_ != address(0) && jobHook_.code.length == 0) revert InvalidHook();
-        if (maxBudget_ == 0) revert ZeroBudget();
+        _checkMaxBudget(maxBudget_);
 
         address token_ = IERC8183Client(kernel_).paymentToken();
         if (token_ == address(0)) revert ZeroAddress();
@@ -189,10 +192,16 @@ contract SenseiCoordinator is Ownable2Step {
         roninProvider = newProvider;
     }
 
+    /// @notice Change the per-job cap. It can never go above MAX_ALLOWED_BUDGET.
     function setMaxBudget(uint256 newMaxBudget) external onlyOwner {
-        if (newMaxBudget == 0) revert ZeroBudget();
+        _checkMaxBudget(newMaxBudget);
         emit MaxBudgetSet(maxBudget, newMaxBudget);
         maxBudget = newMaxBudget;
+    }
+
+    function _checkMaxBudget(uint256 value) internal pure {
+        if (value == 0) revert ZeroBudget();
+        if (value > MAX_ALLOWED_BUDGET) revert MaxBudgetTooHigh(value, MAX_ALLOWED_BUDGET);
     }
 
     /// @notice Open an ERC-8183 job for one Ronin epoch record, expiring after DEFAULT_JOB_DURATION.

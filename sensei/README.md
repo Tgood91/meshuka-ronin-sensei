@@ -38,6 +38,9 @@ The earlier off-kernel review record (request, submit, close) is replaced by thi
 - `src/interfaces/IERC8183Client.sol`: the kernel calls Sensei uses.
 - `test/mocks/`: copies of Meshuka's `MockERC8183`, `MockUSDC`, `IACPHook`, and `IERC8183`, used only by the tests. The only change is the import path in `MockERC8183`. Meshuka's own files are unchanged.
 - `test/SenseiCoordinator.t.sol`: Foundry tests for the job flow.
+- `test/SenseiFuzz.t.sol`: fuzz tests for job input, budgets, withdrawals, roles, and reopening records, plus an invariant test that every USDC is accounted for.
+
+The owner can change `maxBudget`, the cap for one job, but never above `MAX_ALLOWED_BUDGET` (100 USDC).
 
 ## Build
 
