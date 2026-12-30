@@ -45,7 +45,7 @@ contract MeshukaEvaluatorTest is Test {
 
         token = new MockUSDC();
         kernel = new MockERC8183(token);
-        evaluator = new MeshukaEvaluator(IERC8183(address(kernel)), signer);
+        evaluator = new MeshukaEvaluator(IERC8183(address(kernel)), signer, address(this));
         hook = new MeshukaVerdictHook(IERC8183(address(kernel)), evaluator, address(0), IERC8004Reputation(address(0)));
 
         token.mint(client, 1_000_000_000);
@@ -76,6 +76,7 @@ contract MeshukaEvaluatorTest is Test {
         v.jobId = jobId;
         v.deliverable = deliverable;
         v.decision = evaluator.DECISION_COMPLETE();
+        v.provider = provider;
         v.player = player;
         v.silverAmount = 100;
         v.microUsdcPerSilver = 5000;
@@ -276,7 +277,7 @@ contract MeshukaEvaluatorTest is Test {
         MeshukaEvaluator.Verdict memory v = _baseVerdict(jobId, deliverable);
         _expectRefused(v, abi.encodeWithSelector(MeshukaEvaluator.UnsupportedChain.selector));
         vm.expectRevert(MeshukaEvaluator.UnsupportedChain.selector);
-        new MeshukaEvaluator(IERC8183(address(kernel)), signer);
+        new MeshukaEvaluator(IERC8183(address(kernel)), signer, address(this));
     }
 
     function test_contractWalletCanBeTheSigner() public {
@@ -482,8 +483,76 @@ contract MeshukaEvaluatorTest is Test {
         }
     }
 
+    function test_providerMismatchRevertsOnCompleteAndReject() public {
+        (uint256 jobId, bytes32 deliverable) = _submittedJob();
+        MeshukaEvaluator.Verdict memory v = _baseVerdict(jobId, deliverable);
+        v.provider = address(0xBAD1);
+        _expectRefused(v, abi.encodeWithSelector(MeshukaEvaluator.PolicyViolation.selector));
+
+        v.decision = evaluator.DECISION_REJECT();
+        _expectRefused(v, abi.encodeWithSelector(MeshukaEvaluator.PolicyViolation.selector));
+    }
+
+    function test_allowedClientBlocksForeignJobs() public {
+        evaluator.bindAllowedClient(address(0x5E45));
+        (uint256 jobId, bytes32 deliverable) = _submittedJob();
+        MeshukaEvaluator.Verdict memory v = _baseVerdict(jobId, deliverable);
+        _expectRefused(v, abi.encodeWithSelector(MeshukaEvaluator.UnauthorizedClient.selector));
+
+        vm.expectRevert(MeshukaEvaluator.AlreadyBound.selector);
+        evaluator.bindAllowedClient(client);
+
+        evaluator.setAllowedClient(client);
+        assertEq(evaluator.evaluate(v, _sign(v, SIGNER_PK)), evaluator.VERDICT_COMPLETE());
+    }
+
+    function test_inGameSilverAboveCapReverts() public {
+        uint256 tooMuchSilver = 20_001;
+        (uint256 jobId, bytes32 deliverable) = _submittedJob(tooMuchSilver * 5000);
+        MeshukaEvaluator.Verdict memory v = _baseVerdict(jobId, deliverable);
+        v.silverAmount = tooMuchSilver;
+        v.microUsdcAmount = tooMuchSilver * 5000;
+        _expectRefused(v, abi.encodeWithSelector(MeshukaEvaluator.PolicyViolation.selector));
+    }
+
+    function test_globalDailyCapRevertsThenPaysNextDay() public {
+        token.mint(client, 2_000_000_000);
+        uint256 batchBudget = 20_000 * 5000; // 100 USDC per job; 10 jobs hit 1,000 USDC global daily cap
+        for (uint256 i = 1; i <= 10; i++) {
+            (uint256 jid, bytes32 deliv) = _submittedJob(batchBudget);
+            MeshukaEvaluator.Verdict memory v = _baseVerdict(jid, deliv);
+            v.silverAmount = 20_000;
+            v.microUsdcAmount = batchBudget;
+            v.nonce = 100 + i;
+            v.idempotencyKey = keccak256(abi.encode("global-cap", i));
+            assertEq(evaluator.evaluate(v, _sign(v, SIGNER_PK)), evaluator.VERDICT_COMPLETE());
+        }
+        assertEq(evaluator.dailyGlobalPayout(block.timestamp), evaluator.DAILY_GLOBAL_CAP_MICRO_USDC());
+
+        (uint256 extraJobId, bytes32 extraDeliv) = _submittedJob(5000);
+        MeshukaEvaluator.Verdict memory extra = _baseVerdict(extraJobId, extraDeliv);
+        extra.silverAmount = 1;
+        extra.microUsdcAmount = 5000;
+        extra.nonce = 999;
+        extra.idempotencyKey = keccak256("global-cap-extra");
+        extra.expiry = block.timestamp + 2 days;
+        _expectRefused(extra, abi.encodeWithSelector(MeshukaEvaluator.GlobalDailyCapExceeded.selector, 0));
+
+        vm.warp(block.timestamp + 1 days);
+        assertEq(evaluator.evaluate(extra, _sign(extra, SIGNER_PK)), evaluator.VERDICT_COMPLETE());
+        assertEq(evaluator.dailyGlobalPayout(block.timestamp), 5000);
+    }
+
+    function test_hookZeroAddressReverts() public {
+        vm.expectRevert(MeshukaVerdictHook.ZeroAddress.selector);
+        new MeshukaVerdictHook(IERC8183(address(0)), evaluator, address(0), IERC8004Reputation(address(0)));
+
+        vm.expectRevert(MeshukaVerdictHook.ZeroAddress.selector);
+        new MeshukaVerdictHook(IERC8183(address(kernel)), MeshukaEvaluator(address(0)), address(0), IERC8004Reputation(address(0)));
+    }
+
     function testFuzz_onlyTheExactBudgetIsReleased(uint256 silver, uint256 budget) public {
-        silver = bound(silver, 1, 200_000);
+        silver = bound(silver, 1, 20_000);
         budget = bound(budget, 1, 1_000_000_000);
         if (budget % 2 == 0) budget = silver * 5000;
         (uint256 jobId, bytes32 deliverable) = _submittedJob(budget);

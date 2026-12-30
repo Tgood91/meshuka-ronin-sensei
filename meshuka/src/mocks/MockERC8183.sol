@@ -19,10 +19,13 @@ import {MockUSDC} from "./MockUSDC.sol";
 ///   reject       abi.encode(bytes32 reason, bytes optParams)
 /// claimRefund is not hookable.
 contract MockERC8183 is IERC8183 {
+    uint256 public constant REVIEW_GRACE_PERIOD = 24 hours;
+
     MockUSDC public immutable paymentToken;
 
     uint256 public jobCounter;
     mapping(uint256 => Job) private _jobs;
+    mapping(uint256 => uint256) public submittedAt;
 
     event JobCreated(
         uint256 indexed jobId,
@@ -58,6 +61,15 @@ contract MockERC8183 is IERC8183 {
         Job memory job = _jobs[jobId];
         if (job.id == 0) revert InvalidJob();
         return job;
+    }
+
+    function evaluationDeadline(uint256 jobId) public view returns (uint256) {
+        Job storage job = _requireJob(jobId);
+        if (job.status == JobStatus.Submitted) {
+            uint256 reviewEnd = submittedAt[jobId] + REVIEW_GRACE_PERIOD;
+            return reviewEnd > job.expiredAt ? reviewEnd : job.expiredAt;
+        }
+        return job.expiredAt;
     }
 
     function createJob(
@@ -136,6 +148,7 @@ contract MockERC8183 is IERC8183 {
         _beforeHook(job.hook, jobId, this.submit.selector, data);
         job.status = JobStatus.Submitted;
         job.deliverable = deliverable;
+        submittedAt[jobId] = block.timestamp;
         emit JobSubmitted(jobId, deliverable);
         _afterHook(job.hook, jobId, this.submit.selector, data);
     }
@@ -144,7 +157,7 @@ contract MockERC8183 is IERC8183 {
         Job storage job = _requireJob(jobId);
         if (job.status != JobStatus.Submitted) revert WrongStatus();
         if (msg.sender != job.evaluator) revert Unauthorized();
-        if (block.timestamp >= job.expiredAt) revert NotExpired();
+        if (block.timestamp >= evaluationDeadline(jobId)) revert NotExpired();
 
         bytes memory data = abi.encode(reason, optParams);
         _beforeHook(job.hook, jobId, this.complete.selector, data);
@@ -179,7 +192,7 @@ contract MockERC8183 is IERC8183 {
     function claimRefund(uint256 jobId) external {
         Job storage job = _requireJob(jobId);
         if (job.status != JobStatus.Funded && job.status != JobStatus.Submitted) revert WrongStatus();
-        if (block.timestamp < job.expiredAt) revert NotExpired();
+        if (block.timestamp < evaluationDeadline(jobId)) revert NotExpired();
 
         job.status = JobStatus.Expired;
         require(paymentToken.transfer(job.client, job.budget), "refund");

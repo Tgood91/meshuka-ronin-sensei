@@ -28,7 +28,8 @@ import {IERC8183Client} from "./interfaces/IERC8183Client.sol";
 ///         replaced by this job flow. The kernel job is now the review.
 ///
 ///         Refunds from rejected or expired jobs come back to this contract. The
-///         owner takes tokens out with `withdraw`.
+///         admin sweeps idle or refunded USDC to the immutable cold-wallet
+///         `treasury` with `withdrawToTreasury`.
 ///
 ///         Sensei is not an ERC-8004 identity NFT. Swaps and broadcasts stay
 ///         disabled.
@@ -52,29 +53,32 @@ contract SenseiCoordinator is Ownable2Step {
     uint256 public constant EPOCHS_PER_DAY = 6;
     uint256 public constant BASE_SWAP_SIZE_CENTS = 10;
     uint256 public constant DEFAULT_JOB_DURATION = 1 days;
+    uint256 public constant MAX_JOB_DURATION = 7 days;
 
     bool public constant SWAPS_ENABLED = false;
     bool public constant BROADCAST_ENABLED = false;
 
-    IERC8183Client public kernel;
-    address public roninProvider;
-    address public meshukaEvaluator;
-    /// @notice Optional ERC-8183 hook passed to createJob (for example Meshuka's verdict hook).
+    IERC8183Client public immutable kernel;
+    IERC20 public immutable paymentToken;
+    address public immutable meshukaEvaluator;
+    address public immutable treasury;
+    address public immutable initializer;
+
+    /// @notice ERC-8183 verdict hook passed to createJob. Locked permanently once set.
     address public jobHook;
-    /// @notice Escrow token. Must be the kernel's payment token before a job can be funded.
-    IERC20 public paymentToken;
+    address public operator;
+    address public roninProvider;
+    uint256 public maxBudget;
 
     mapping(uint256 => EpochJob) private _epochJobs;
     /// @notice Job id opened for keccak256(epoch, chainId, recordHash), or 0.
     mapping(bytes32 => uint256) public jobForRecord;
-    /// @notice Set once the first job is opened. Job ids belong to one kernel, so it is then fixed.
-    bool public kernelLocked;
 
-    event KernelSet(address indexed kernel);
-    event RoninProviderSet(address indexed provider);
-    event MeshukaEvaluatorSet(address indexed evaluator);
-    event JobHookSet(address indexed hook);
-    event PaymentTokenSet(address indexed token);
+    event OperatorSet(address indexed previousOperator, address indexed newOperator);
+    event RoninProviderSet(address indexed previousProvider, address indexed newProvider);
+    event MaxBudgetSet(uint256 previousMaxBudget, uint256 newMaxBudget);
+    event JobHookBound(address indexed hook);
+    event TreasuryWithdrawal(address indexed treasury, uint256 amount);
     event EpochJobOpened(
         uint256 indexed jobId,
         uint256 indexed epoch,
@@ -85,78 +89,110 @@ contract SenseiCoordinator is Ownable2Step {
     );
     event EpochJobFunded(uint256 indexed jobId, uint256 budget);
     event OpenEpochJobRejected(uint256 indexed jobId, bytes32 reason);
-    event Withdrawn(address indexed token, address indexed to, uint256 amount);
 
+    error NotOperator();
+    error NotInitializer();
     error ZeroAddress();
+    error InvalidKernel();
+    error InvalidHook();
+    error HookAlreadyBound();
     error BadEpoch();
     error BadChain();
+    error BadExpiry();
     error EmptyRecord();
-    error KernelUnset();
-    error ProviderUnset();
-    error EvaluatorUnset();
-    error PaymentTokenUnset();
     error ZeroBudget();
+    error ExceedsMaxBudget(uint256 budget, uint256 maxBudget);
+    error RetiredProvider();
     error DuplicateRecord(uint256 existingJobId);
     error UnknownJob();
     error NotOpen();
-    error KernelLocked();
     error RenounceDisabled();
 
-    constructor(address kernel_, address roninProvider_, address meshukaEvaluator_) Ownable(msg.sender) {
-        if (kernel_ != address(0)) {
-            kernel = IERC8183Client(kernel_);
-            emit KernelSet(kernel_);
+    constructor(
+        address kernel_,
+        address roninProvider_,
+        address meshukaEvaluator_,
+        address jobHook_,
+        address treasury_,
+        address admin_,
+        address operator_,
+        uint256 maxBudget_
+    ) Ownable(admin_) {
+        if (
+            kernel_ == address(0) || roninProvider_ == address(0) || meshukaEvaluator_ == address(0)
+                || treasury_ == address(0) || admin_ == address(0) || operator_ == address(0)
+        ) {
+            revert ZeroAddress();
         }
-        if (roninProvider_ != address(0)) {
-            roninProvider = roninProvider_;
-            emit RoninProviderSet(roninProvider_);
+        if (kernel_.code.length == 0) revert InvalidKernel();
+        if (jobHook_ != address(0) && jobHook_.code.length == 0) revert InvalidHook();
+        if (maxBudget_ == 0) revert ZeroBudget();
+
+        address token_ = IERC8183Client(kernel_).paymentToken();
+        if (token_ == address(0)) revert ZeroAddress();
+
+        kernel = IERC8183Client(kernel_);
+        paymentToken = IERC20(token_);
+        meshukaEvaluator = meshukaEvaluator_;
+        treasury = treasury_;
+        initializer = msg.sender;
+
+        if (jobHook_ != address(0)) {
+            jobHook = jobHook_;
+            emit JobHookBound(jobHook_);
         }
-        if (meshukaEvaluator_ != address(0)) {
-            meshukaEvaluator = meshukaEvaluator_;
-            emit MeshukaEvaluatorSet(meshukaEvaluator_);
-        }
+        roninProvider = roninProvider_;
+        operator = operator_;
+        maxBudget = maxBudget_;
+
+        emit RoninProviderSet(address(0), roninProvider_);
+        emit OperatorSet(address(0), operator_);
+        emit MaxBudgetSet(0, maxBudget_);
     }
 
-    /// @dev Without an owner the tokens held here would be stuck, so renouncing is off.
+    modifier onlyOperator() {
+        if (msg.sender != operator) revert NotOperator();
+        _;
+    }
+
+    /// @dev Without an owner the coordinator float could never be withdrawn, so renouncing is off.
     function renounceOwnership() public view override onlyOwner {
         revert RenounceDisabled();
     }
 
-    /// @notice Take tokens out of Sensei, such as refunds from rejected or expired jobs.
-    function withdraw(IERC20 token, address to, uint256 amount) external onlyOwner {
-        if (to == address(0)) revert ZeroAddress();
-        token.safeTransfer(to, amount);
-        emit Withdrawn(address(token), to, amount);
+    /// @notice One-time binding for DeployAcp to pin MeshukaVerdictHook (which references this coordinator)
+    ///         atomically while owner() is already admin. Locked permanently once set.
+    function bindJobHook(address hook_) external {
+        if (msg.sender != initializer && msg.sender != owner()) revert NotInitializer();
+        if (jobHook != address(0)) revert HookAlreadyBound();
+        if (hook_ == address(0) || hook_.code.length == 0) revert InvalidHook();
+        jobHook = hook_;
+        emit JobHookBound(hook_);
     }
 
-    function setKernel(address kernel_) external onlyOwner {
-        if (kernelLocked) revert KernelLocked();
-        if (kernel_ == address(0)) revert ZeroAddress();
-        kernel = IERC8183Client(kernel_);
-        emit KernelSet(kernel_);
+    /// @notice Withdraw idle or refunded USDC from the coordinator float to the fixed cold-wallet treasury.
+    function withdrawToTreasury(uint256 amount) external onlyOwner {
+        if (amount == 0) revert ZeroBudget();
+        emit TreasuryWithdrawal(treasury, amount);
+        paymentToken.safeTransfer(treasury, amount);
     }
 
-    function setRoninProvider(address provider) external onlyOwner {
-        if (provider == address(0)) revert ZeroAddress();
-        roninProvider = provider;
-        emit RoninProviderSet(provider);
+    function setOperator(address newOperator) external onlyOwner {
+        if (newOperator == address(0)) revert ZeroAddress();
+        emit OperatorSet(operator, newOperator);
+        operator = newOperator;
     }
 
-    function setMeshukaEvaluator(address evaluator) external onlyOwner {
-        if (evaluator == address(0)) revert ZeroAddress();
-        meshukaEvaluator = evaluator;
-        emit MeshukaEvaluatorSet(evaluator);
+    function setRoninProvider(address newProvider) external onlyOwner {
+        if (newProvider == address(0)) revert ZeroAddress();
+        emit RoninProviderSet(roninProvider, newProvider);
+        roninProvider = newProvider;
     }
 
-    function setJobHook(address hook) external onlyOwner {
-        jobHook = hook;
-        emit JobHookSet(hook);
-    }
-
-    function setPaymentToken(address token) external onlyOwner {
-        if (token == address(0)) revert ZeroAddress();
-        paymentToken = IERC20(token);
-        emit PaymentTokenSet(token);
+    function setMaxBudget(uint256 newMaxBudget) external onlyOwner {
+        if (newMaxBudget == 0) revert ZeroBudget();
+        emit MaxBudgetSet(maxBudget, newMaxBudget);
+        maxBudget = newMaxBudget;
     }
 
     /// @notice Open an ERC-8183 job for one Ronin epoch record, expiring after DEFAULT_JOB_DURATION.
@@ -177,15 +213,13 @@ contract SenseiCoordinator is Ownable2Step {
 
     function _openEpochJob(uint256 epoch, uint256 chainId, bytes32 recordHash, uint256 expiredAt)
         internal
-        onlyOwner
+        onlyOperator
         returns (uint256 jobId)
     {
-        if (address(kernel) == address(0)) revert KernelUnset();
-        if (roninProvider == address(0)) revert ProviderUnset();
-        if (meshukaEvaluator == address(0)) revert EvaluatorUnset();
         if (epoch == 0 || epoch > EPOCHS_PER_DAY) revert BadEpoch();
         if (chainId != BASE_CHAIN_ID && chainId != MONAD_CHAIN_ID && chainId != BNB_CHAIN_ID) revert BadChain();
         if (recordHash == bytes32(0)) revert EmptyRecord();
+        if (expiredAt <= block.timestamp || expiredAt > block.timestamp + MAX_JOB_DURATION) revert BadExpiry();
 
         bytes32 key = recordKey(epoch, chainId, recordHash);
         uint256 existing = jobForRecord[key];
@@ -211,7 +245,6 @@ contract SenseiCoordinator is Ownable2Step {
             jobHook
         );
 
-        kernelLocked = true;
         jobForRecord[key] = jobId;
         _epochJobs[jobId] = EpochJob({
             jobId: jobId,
@@ -227,23 +260,26 @@ contract SenseiCoordinator is Ownable2Step {
         emit EpochJobOpened(jobId, epoch, chainId, recordHash, roninProvider, meshukaEvaluator);
     }
 
-    /// @notice As the job client, set the budget and fund an Open epoch job.
-    /// @dev The escrow token is pulled from Sensei, so Sensei must hold it.
-    function fundEpochJob(uint256 jobId, uint256 budget) external onlyOwner {
-        if (_epochJobs[jobId].jobId == 0) revert UnknownJob();
-        if (address(paymentToken) == address(0)) revert PaymentTokenUnset();
+    /// @notice As the job client, set the budget and fund an Open epoch job from the coordinator float.
+    /// @dev Approves exactly `budget` via SafeERC20.forceApprove and clears allowance to 0 in the same tx.
+    function fundEpochJob(uint256 jobId, uint256 budget) external onlyOperator {
+        EpochJob storage epochJob = _epochJobs[jobId];
+        if (epochJob.jobId == 0) revert UnknownJob();
         if (budget == 0) revert ZeroBudget();
+        if (budget > maxBudget) revert ExceedsMaxBudget(budget, maxBudget);
+        if (epochJob.provider != roninProvider) revert RetiredProvider();
 
         kernel.setBudget(jobId, budget, "");
         paymentToken.forceApprove(address(kernel), budget);
         kernel.fund(jobId, budget, "");
+        paymentToken.forceApprove(address(kernel), 0);
         emit EpochJobFunded(jobId, budget);
     }
 
     /// @notice As the job client, reject an epoch job that is still Open.
     /// @dev Reverts once the job is Funded or Submitted. After that only the
     ///      evaluator may reject, and only the evaluator may complete.
-    function rejectOpenEpochJob(uint256 jobId, bytes32 reason) external onlyOwner {
+    function rejectOpenEpochJob(uint256 jobId, bytes32 reason) external onlyOperator {
         if (_epochJobs[jobId].jobId == 0) revert UnknownJob();
         if (kernel.getJob(jobId).status != IERC8183Client.JobStatus.Open) revert NotOpen();
         kernel.reject(jobId, reason, "");

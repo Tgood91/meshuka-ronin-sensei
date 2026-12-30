@@ -42,12 +42,16 @@ interface IERC3009 {
 contract AcpKernel is IERC8183, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
+    uint256 public constant REVIEW_GRACE_PERIOD = 24 hours;
+
     address public immutable paymentToken;
 
     uint256 public jobCounter;
     mapping(uint256 => Job) private _jobs;
     /// @notice Job brief given at creation. Kept out of `Job` so getJob stays cheap for hooks.
     mapping(uint256 => string) public jobDescription;
+    /// @notice Timestamp when a job entered Submitted status (used for REVIEW_GRACE_PERIOD).
+    mapping(uint256 => uint256) public submittedAt;
 
     event JobCreated(
         uint256 indexed jobId,
@@ -68,6 +72,7 @@ contract AcpKernel is IERC8183, ReentrancyGuard {
     event Refunded(uint256 indexed jobId, address indexed client, uint256 amount);
 
     error ZeroAddress();
+    error InvalidPaymentToken();
     error InvalidJob();
     error WrongStatus();
     error Unauthorized();
@@ -81,6 +86,7 @@ contract AcpKernel is IERC8183, ReentrancyGuard {
 
     constructor(address paymentToken_) {
         if (paymentToken_ == address(0)) revert ZeroAddress();
+        if (paymentToken_.code.length == 0) revert InvalidPaymentToken();
         paymentToken = paymentToken_;
     }
 
@@ -88,6 +94,17 @@ contract AcpKernel is IERC8183, ReentrancyGuard {
         Job memory job = _jobs[jobId];
         if (job.id == 0) revert InvalidJob();
         return job;
+    }
+
+    /// @notice Effective deadline for evaluation/refund on a job.
+    ///         Submitted jobs get at least REVIEW_GRACE_PERIOD from submission time.
+    function evaluationDeadline(uint256 jobId) public view returns (uint256) {
+        Job storage job = _requireJob(jobId);
+        if (job.status == JobStatus.Submitted) {
+            uint256 reviewEnd = submittedAt[jobId] + REVIEW_GRACE_PERIOD;
+            return reviewEnd > job.expiredAt ? reviewEnd : job.expiredAt;
+        }
+        return job.expiredAt;
     }
 
     function createJob(
@@ -228,6 +245,7 @@ contract AcpKernel is IERC8183, ReentrancyGuard {
         _beforeHook(job.hook, jobId, this.submit.selector, data);
         job.status = JobStatus.Submitted;
         job.deliverable = deliverable;
+        submittedAt[jobId] = block.timestamp;
         emit JobSubmitted(jobId, msg.sender, deliverable);
         _afterHook(job.hook, jobId, this.submit.selector, data);
     }
@@ -236,7 +254,7 @@ contract AcpKernel is IERC8183, ReentrancyGuard {
         Job storage job = _requireJob(jobId);
         if (job.status != JobStatus.Submitted) revert WrongStatus();
         if (msg.sender != job.evaluator) revert Unauthorized();
-        if (block.timestamp >= job.expiredAt) revert JobAlreadyExpired();
+        if (block.timestamp >= evaluationDeadline(jobId)) revert JobAlreadyExpired();
 
         bytes memory data = abi.encode(reason, optParams);
         _beforeHook(job.hook, jobId, this.complete.selector, data);
@@ -272,7 +290,7 @@ contract AcpKernel is IERC8183, ReentrancyGuard {
     function claimRefund(uint256 jobId) external nonReentrant {
         Job storage job = _requireJob(jobId);
         if (job.status != JobStatus.Funded && job.status != JobStatus.Submitted) revert WrongStatus();
-        if (block.timestamp < job.expiredAt) revert NotExpired();
+        if (block.timestamp < evaluationDeadline(jobId)) revert NotExpired();
 
         job.status = JobStatus.Expired;
         emit JobExpired(jobId);
