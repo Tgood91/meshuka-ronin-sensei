@@ -57,7 +57,7 @@ BASE_RPC_URL=https://mainnet.base.org forge test --match-contract AcpBaseForkRel
 | `OPERATOR_ADDRESS` | yes | Hot server operator key for routine `SenseiCoordinator` job execution |
 | `SERVER_SIGNER` | yes | Signs Meshuka's verdicts (a key or an ERC-1271 contract such as a Safe) |
 | `RONIN_PROVIDER` | yes | Submits records and receives payment |
-| `MAX_BUDGET` | yes | Per-job USDC cap in micro-USDC (`1` .. `100000000`, e.g. `10000000` = 10 USDC). Keep it at `5555000` or less if every job names the same player, see "Things to know" |
+| `MAX_BUDGET` | yes | Per-job USDC cap in micro-USDC (`1` .. `100000000`, e.g. `5555000` = 5.555 USDC). Keep it at `5555000` or less if every job names the same player, see "Things to know" |
 | `DEPLOYER_PRIVATE_KEY` | optional | Omit when using `--account deployer` (encrypted keystore) or `--ledger` |
 | `PAYMENT_TOKEN` | other networks only | Always USDC on Base (`0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`) and Base Sepolia |
 | `REPUTATION_REGISTRY` | other networks only | Defaults to the shared ERC-8004 registry on Base and Base Sepolia (`address(0)` disables reputation) |
@@ -103,7 +103,7 @@ Dry-run simulation:
 ```bash
 cd acp
 export TREASURY_ADDRESS=0x... ADMIN_ADDRESS=0x... OPERATOR_ADDRESS=0x... \
-       SERVER_SIGNER=0x... RONIN_PROVIDER=0x... MAX_BUDGET=10000000
+       SERVER_SIGNER=0x... RONIN_PROVIDER=0x... MAX_BUDGET=5555000
 forge script script/DeployAcp.s.sol:DeployAcp \
   --rpc-url https://mainnet.base.org \
   --account deployer -vv
@@ -114,7 +114,7 @@ Live broadcast to Base Mainnet (`8453`):
 ```bash
 cd acp
 export TREASURY_ADDRESS=0x... ADMIN_ADDRESS=0x... OPERATOR_ADDRESS=0x... \
-       SERVER_SIGNER=0x... RONIN_PROVIDER=0x... MAX_BUDGET=10000000
+       SERVER_SIGNER=0x... RONIN_PROVIDER=0x... MAX_BUDGET=5555000
 forge script script/DeployAcp.s.sol:DeployAcp \
   --rpc-url https://mainnet.base.org \
   --account deployer \
@@ -126,7 +126,7 @@ Live broadcast + Basescan verification:
 ```bash
 cd acp
 export TREASURY_ADDRESS=0x... ADMIN_ADDRESS=0x... OPERATOR_ADDRESS=0x... \
-       SERVER_SIGNER=0x... RONIN_PROVIDER=0x... MAX_BUDGET=10000000
+       SERVER_SIGNER=0x... RONIN_PROVIDER=0x... MAX_BUDGET=5555000
 export BASESCAN_API_KEY=...
 forge script script/DeployAcp.s.sol:DeployAcp \
   --rpc-url https://mainnet.base.org \
