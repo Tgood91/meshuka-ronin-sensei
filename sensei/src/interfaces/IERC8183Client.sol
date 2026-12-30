@@ -45,4 +45,6 @@ interface IERC8183Client {
     function reject(uint256 jobId, bytes32 reason, bytes calldata optParams) external;
 
     function getJob(uint256 jobId) external view returns (Job memory);
+
+    function paymentToken() external view returns (address);
 }

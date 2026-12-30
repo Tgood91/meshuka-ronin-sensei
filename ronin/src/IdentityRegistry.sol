@@ -17,7 +17,7 @@ contract IdentityRegistry {
     string public constant symbol = "AGENT";
 
     bytes32 private constant AGENT_WALLET_SET_TYPEHASH =
-        keccak256("AgentWalletSet(uint256 agentId,address newWallet,address owner,uint256 deadline)");
+        keccak256("AgentWalletSet(uint256 agentId,address newWallet,address owner,uint256 nonce,uint256 deadline)");
     bytes32 private constant EIP712_DOMAIN_TYPEHASH =
         keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
     bytes32 private constant RESERVED_AGENT_WALLET_KEY_HASH = keccak256("agentWallet");
@@ -33,6 +33,7 @@ contract IdentityRegistry {
     mapping(address => mapping(address => bool)) private _operatorApprovals;
     mapping(uint256 => string) private _tokenURIs;
     mapping(uint256 => mapping(string => bytes)) private _metadata;
+    mapping(uint256 => uint256) public walletNonces;
 
     event Transfer(address indexed from, address indexed to, uint256 indexed tokenId);
     event Approval(address indexed owner, address indexed approved, uint256 indexed tokenId);
@@ -135,7 +136,7 @@ contract IdentityRegistry {
 
     /// @notice Set the payment wallet. Caller must be the owner or an approved operator.
     ///         The new wallet must prove control with an EIP-712 signature (EOA) or ERC-1271 (contract).
-    /// @dev Typed data: AgentWalletSet(uint256 agentId,address newWallet,address owner,uint256 deadline).
+    /// @dev Typed data: AgentWalletSet(uint256 agentId,address newWallet,address owner,uint256 nonce,uint256 deadline).
     ///      Domain: name "ERC8004IdentityRegistry", version "1". Deadline may be at most 5 minutes ahead.
     function setAgentWallet(uint256 agentId, address newWallet, uint256 deadline, bytes calldata signature) external {
         _requireAuthorized(agentId);
@@ -144,18 +145,21 @@ contract IdentityRegistry {
         if (deadline > block.timestamp + MAX_DEADLINE_DELAY) revert DeadlineTooFar();
 
         address owner = _owners[agentId];
+        uint256 nonce = walletNonces[agentId];
         bytes32 digest = _hashTypedData(
-            keccak256(abi.encode(AGENT_WALLET_SET_TYPEHASH, agentId, newWallet, owner, deadline))
+            keccak256(abi.encode(AGENT_WALLET_SET_TYPEHASH, agentId, newWallet, owner, nonce, deadline))
         );
 
         if (!_isValidWalletSignature(newWallet, digest, signature)) revert InvalidWalletSig();
 
+        walletNonces[agentId] = nonce + 1;
         _metadata[agentId]["agentWallet"] = abi.encodePacked(newWallet);
         emit MetadataSet(agentId, "agentWallet", "agentWallet", abi.encodePacked(newWallet));
     }
 
     function unsetAgentWallet(uint256 agentId) external {
         _requireAuthorized(agentId);
+        walletNonces[agentId]++;
         _metadata[agentId]["agentWallet"] = "";
         emit MetadataSet(agentId, "agentWallet", "agentWallet", "");
     }
@@ -261,9 +265,10 @@ contract IdentityRegistry {
         if (to == address(0)) revert ZeroAddress();
         if (!_isAuthorized(owner, msg.sender, agentId)) revert NotAuthorized();
 
-        // Clear the verified payment wallet before the ownership change.
+        // Clear the verified payment wallet and invalidate prior wallet signatures before ownership change.
         // A transfer is not a mint, so this does not run at registration.
         delete _tokenApprovals[agentId];
+        walletNonces[agentId]++;
         _metadata[agentId]["agentWallet"] = "";
         emit MetadataSet(agentId, "agentWallet", "agentWallet", "");
 
@@ -274,6 +279,7 @@ contract IdentityRegistry {
     }
 
     function _isAuthorized(address owner, address spender, uint256 agentId) private view returns (bool) {
+        if (spender == address(0)) return false;
         return spender == owner || _tokenApprovals[agentId] == spender || _operatorApprovals[owner][spender];
     }
 

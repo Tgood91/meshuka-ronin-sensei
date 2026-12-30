@@ -63,6 +63,7 @@ contract MeshukaVerdictHook is IACPHook {
     event OutcomeRecorded(uint256 indexed jobId, uint256 indexed agentId, bool completed, bytes32 verdictHash);
     event OutcomeNotRecorded(uint256 indexed jobId);
 
+    error ZeroAddress();
     error NotKernel();
     error NotEvaluatorOwner();
     error BadReputationRegistry();
@@ -78,6 +79,7 @@ contract MeshukaVerdictHook is IACPHook {
         address recordClient_,
         IERC8004Reputation reputation_
     ) {
+        if (address(kernel_) == address(0) || address(evaluator_) == address(0)) revert ZeroAddress();
         if (address(reputation_) != address(0) && address(reputation_).code.length == 0) {
             revert BadReputationRegistry();
         }

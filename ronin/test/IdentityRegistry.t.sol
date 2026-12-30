@@ -56,7 +56,7 @@ contract IdentityRegistryTest is Test {
     address internal wallet;
 
     bytes32 internal constant TYPEHASH =
-        keccak256("AgentWalletSet(uint256 agentId,address newWallet,address owner,uint256 deadline)");
+        keccak256("AgentWalletSet(uint256 agentId,address newWallet,address owner,uint256 nonce,uint256 deadline)");
     bytes32 internal constant DOMAIN_TYPEHASH =
         keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
 
@@ -98,7 +98,8 @@ contract IdentityRegistryTest is Test {
                 address(registry)
             )
         );
-        bytes32 structHash = keccak256(abi.encode(TYPEHASH, agentId, newWallet, agentOwner, deadline));
+        uint256 nonce = registry.walletNonces(agentId);
+        bytes32 structHash = keccak256(abi.encode(TYPEHASH, agentId, newWallet, agentOwner, nonce, deadline));
         return keccak256(abi.encodePacked("\x19\x01", domain, structHash));
     }
 
@@ -492,6 +493,46 @@ contract IdentityRegistryTest is Test {
             )
         );
         assertEq(registry.DOMAIN_SEPARATOR(), expected);
+    }
+
+    function test_ZeroAddressIsNeverAuthorized() public {
+        vm.prank(owner);
+        uint256 agentId = registry.register(RONIN_URI);
+        assertEq(registry.getApproved(agentId), address(0));
+
+        vm.prank(address(0));
+        vm.expectRevert(IdentityRegistry.NotAuthorized.selector);
+        registry.setAgentURI(agentId, "hijacked");
+
+        vm.prank(address(0));
+        vm.expectRevert(IdentityRegistry.NotAuthorized.selector);
+        registry.transferFrom(owner, other, agentId);
+    }
+
+    function test_WalletSignatureCannotBeReplayedAfterUnset() public {
+        vm.prank(owner);
+        uint256 agentId = registry.register(RONIN_URI);
+        uint256 deadline = block.timestamp + 5 minutes;
+        bytes memory sig = _sign(walletKey, _digest(agentId, wallet, owner, deadline));
+
+        vm.prank(owner);
+        registry.setAgentWallet(agentId, wallet, deadline, sig);
+        assertEq(registry.getAgentWallet(agentId), wallet);
+        assertEq(registry.walletNonces(agentId), 1);
+
+        vm.prank(owner);
+        registry.unsetAgentWallet(agentId);
+        assertEq(registry.getAgentWallet(agentId), address(0));
+        assertEq(registry.walletNonces(agentId), 2);
+
+        vm.prank(owner);
+        vm.expectRevert(IdentityRegistry.InvalidWalletSig.selector);
+        registry.setAgentWallet(agentId, wallet, deadline, sig);
+
+        bytes memory freshSig = _sign(walletKey, _digest(agentId, wallet, owner, deadline));
+        vm.prank(owner);
+        registry.setAgentWallet(agentId, wallet, deadline, freshSig);
+        assertEq(registry.getAgentWallet(agentId), wallet);
     }
 
     // -----------------------------------------------------------------

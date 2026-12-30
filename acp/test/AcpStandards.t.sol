@@ -90,9 +90,13 @@ contract AcpStandardsTest is Test {
     uint256 internal constant CLIENT_PK = 0xC11E;
     uint256 internal constant DEPLOYER_PK = 0xDE9;
     uint256 internal constant BUDGET = 50_000;
+    uint256 internal constant MAX_BUDGET = 10_000_000; // 10 USDC
     uint256 internal constant AGENT = 7;
+
     address internal ronin = address(0x2001);
-    address internal safe = address(0x5AFE);
+    address internal treasury = address(0xC01D);
+    address internal admin = address(0x5AFE);
+    address internal operator = address(0x0901);
     address internal relayer = address(0x3E1A);
     address internal client;
 
@@ -113,10 +117,6 @@ contract AcpStandardsTest is Test {
 
         DeployAcp.DeployedAcp memory d = script.deploy(_config());
         (kernel, evaluator, hook, sensei) = (d.kernel, d.evaluator, d.verdictHook, d.sensei);
-        vm.startPrank(safe);
-        evaluator.acceptOwnership();
-        sensei.acceptOwnership();
-        vm.stopPrank();
 
         registries.setAgentOwner(AGENT, ronin);
         usdc.mint(address(sensei), 1_000_000_000);
@@ -124,11 +124,21 @@ contract AcpStandardsTest is Test {
     }
 
     function _config() internal view returns (DeployAcp.Config memory) {
-        return DeployAcp.Config(DEPLOYER_PK, address(usdc), vm.addr(SIGNER_PK), ronin, safe, address(registries));
+        return DeployAcp.Config({
+            deployerPk: DEPLOYER_PK,
+            paymentToken: address(usdc),
+            treasury: treasury,
+            admin: admin,
+            operator: operator,
+            serverSigner: vm.addr(SIGNER_PK),
+            roninProvider: ronin,
+            maxBudget: MAX_BUDGET,
+            reputation: address(registries)
+        });
     }
 
     function _senseiJob(bytes32 record) internal returns (uint256 id) {
-        vm.startPrank(safe);
+        vm.startPrank(operator);
         id = sensei.openEpochJob(1, 8453, record);
         sensei.fundEpochJob(id, BUDGET);
         vm.stopPrank();
@@ -145,6 +155,7 @@ contract AcpStandardsTest is Test {
             jobId: id,
             deliverable: kernel.getJob(id).deliverable,
             decision: decision,
+            provider: ronin,
             player: address(0x3001),
             silverAmount: BUDGET / 5000,
             microUsdcPerSilver: 5000,
@@ -163,16 +174,47 @@ contract AcpStandardsTest is Test {
 
     // ---- deploy script
 
-    function test_deployHandsOwnershipToTheSafe() public view {
-        assertEq(evaluator.owner(), safe);
-        assertEq(sensei.owner(), safe);
+    function test_deployHandsOwnershipDirectlyToAdminAndSplitsColdTreasury() public view {
+        assertEq(evaluator.owner(), admin);
+        assertEq(sensei.owner(), admin);
+        assertEq(sensei.treasury(), treasury);
+        assertEq(sensei.operator(), operator);
+        assertEq(sensei.maxBudget(), MAX_BUDGET);
+        assertEq(sensei.jobHook(), address(hook));
+        assertEq(evaluator.allowedClient(), address(sensei));
         assertEq(hook.recordClient(), address(sensei));
+    }
+
+    function test_deploySupportsKeystoreAccountModeWithZeroPk() public {
+        DeployAcp.Config memory c = _config();
+        c.deployerPk = 0; // mimics `--account deployer` CLI signer
+        DeployAcp.DeployedAcp memory d = script.deploy(c);
+        assertEq(d.evaluator.owner(), admin);
+        assertEq(d.sensei.owner(), admin);
+        assertEq(d.sensei.treasury(), treasury);
+        assertEq(d.sensei.jobHook(), address(d.verdictHook));
+        assertEq(d.evaluator.allowedClient(), address(d.sensei));
     }
 
     function test_deployRefusesSharedRolesAndBadTokens() public {
         address deployer = vm.addr(DEPLOYER_PK);
 
         DeployAcp.Config memory c = _config();
+        c.admin = c.treasury;
+        vm.expectRevert("ADMIN_ADDRESS is TREASURY_ADDRESS");
+        script.deploy(c);
+
+        c = _config();
+        c.admin = c.operator;
+        vm.expectRevert("ADMIN_ADDRESS is OPERATOR_ADDRESS");
+        script.deploy(c);
+
+        c = _config();
+        c.operator = c.treasury;
+        vm.expectRevert("OPERATOR_ADDRESS is TREASURY_ADDRESS");
+        script.deploy(c);
+
+        c = _config();
         c.serverSigner = deployer;
         vm.expectRevert("SERVER_SIGNER is the deployer");
         script.deploy(c);
@@ -183,13 +225,23 @@ contract AcpStandardsTest is Test {
         script.deploy(c);
 
         c = _config();
-        c.owner = deployer;
-        vm.expectRevert("ACP_OWNER is the deployer");
+        c.admin = deployer;
+        vm.expectRevert("ADMIN_ADDRESS is the deployer");
         script.deploy(c);
 
         c = _config();
         c.roninProvider = c.serverSigner;
         vm.expectRevert("SERVER_SIGNER is RONIN_PROVIDER");
+        script.deploy(c);
+
+        c = _config();
+        c.maxBudget = 0;
+        vm.expectRevert("MAX_BUDGET out of range");
+        script.deploy(c);
+
+        c = _config();
+        c.maxBudget = 100_000_001;
+        vm.expectRevert("MAX_BUDGET out of range");
         script.deploy(c);
 
         c = _config();
@@ -288,7 +340,7 @@ contract AcpStandardsTest is Test {
     // ---- ERC-8004 reputation
 
     function _linkAgent() internal {
-        vm.prank(safe);
+        vm.prank(admin);
         hook.setAgent(ronin, AGENT);
     }
 
@@ -332,7 +384,7 @@ contract AcpStandardsTest is Test {
         vm.expectRevert(MeshukaVerdictHook.NotEvaluatorOwner.selector);
         hook.setAgent(ronin, AGENT);
         registries.setAgentOwner(AGENT, relayer);
-        vm.prank(safe);
+        vm.prank(admin);
         vm.expectRevert(MeshukaVerdictHook.NotAgentWallet.selector);
         hook.setAgent(ronin, AGENT);
     }

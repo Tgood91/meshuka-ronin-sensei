@@ -40,6 +40,7 @@ contract MeshukaEvaluator is Ownable2Step, EIP712 {
     uint256 public constant GOLDEN_CASES_DRIFT_MICRO_USDC = 1000;
     uint256 public constant MAX_FEE_BPS = 500;
     uint256 public constant PLAYER_DAILY_CASHOUT_CAP_SILVER = 20_000;
+    uint256 public constant DAILY_GLOBAL_CAP_MICRO_USDC = 1_000_000_000; // 1,000 USDC / UTC day
     uint256 public constant BASE_SEPOLIA_CHAIN_ID = 84532;
     uint256 public constant BASE_MAINNET_CHAIN_ID = 8453;
     uint256 public constant ETHEREUM_MAINNET_CHAIN_ID = 1;
@@ -59,7 +60,7 @@ contract MeshukaEvaluator is Ownable2Step, EIP712 {
     uint8 public constant VERDICT_REJECT = 2;
 
     bytes32 public constant VERDICT_TYPEHASH = keccak256(
-        "Verdict(address kernel,uint256 jobId,bytes32 deliverable,uint8 decision,address player,uint256 silverAmount,uint256 microUsdcPerSilver,uint256 microUsdcAmount,uint16 feeBps,uint8 channel,uint8 settlement,uint256 nonce,bytes32 idempotencyKey,uint256 expiry,uint256 chainId)"
+        "Verdict(address kernel,uint256 jobId,bytes32 deliverable,uint8 decision,address provider,address player,uint256 silverAmount,uint256 microUsdcPerSilver,uint256 microUsdcAmount,uint16 feeBps,uint8 channel,uint8 settlement,uint256 nonce,bytes32 idempotencyKey,uint256 expiry,uint256 chainId)"
     );
 
     struct Verdict {
@@ -67,6 +68,7 @@ contract MeshukaEvaluator is Ownable2Step, EIP712 {
         uint256 jobId;
         bytes32 deliverable;
         uint8 decision;
+        address provider;
         address player;
         uint256 silverAmount;
         uint256 microUsdcPerSilver;
@@ -81,18 +83,23 @@ contract MeshukaEvaluator is Ownable2Step, EIP712 {
     }
 
     IERC8183 public immutable kernel;
+    address public immutable initializer;
     address public serverSigner;
+    address public allowedClient;
 
     mapping(uint256 => uint8) public jobVerdict;
     mapping(uint256 => bytes32) public jobVerdictHash;
     mapping(uint256 => bool) public nonceUsed;
     mapping(bytes32 => bool) public idempotencyUsed;
     mapping(address => mapping(uint256 => uint256)) public cashedOutSilver;
+    mapping(uint256 => uint256) public dailyGlobalMicroUsdc;
 
     event ServerSignerUpdated(address indexed previousSigner, address indexed newSigner);
+    event AllowedClientUpdated(address indexed previousClient, address indexed newClient);
     event VerdictRecorded(uint256 indexed jobId, uint8 verdict, bytes32 verdictHash, bytes32 reason);
 
     error ZeroAddress();
+    error InvalidKernel();
     error BadSignature();
     error ExpiredVerdict();
     error WrongKernel();
@@ -101,18 +108,43 @@ contract MeshukaEvaluator is Ownable2Step, EIP712 {
     error Replay();
     error DeliverableMismatch();
     error NotEvaluator();
+    error UnauthorizedClient();
     error WrongStatus();
     error AlreadyEvaluated();
     error PolicyViolation();
     error AmountMismatch(uint256 budget, uint256 signedAmount);
     error DailyCapExceeded(uint256 remainingSilver);
+    error GlobalDailyCapExceeded(uint256 remainingMicroUsdc);
     error RenounceDisabled();
+    error AlreadyBound();
+    error NotInitializer();
 
-    constructor(IERC8183 kernel_, address serverSigner_) Ownable(msg.sender) EIP712("MeshukaVerdict", "1") {
+    constructor(IERC8183 kernel_, address serverSigner_, address initialOwner_)
+        Ownable(initialOwner_)
+        EIP712("MeshukaVerdict", "1")
+    {
         _requireSupportedChain();
-        if (address(kernel_) == address(0) || serverSigner_ == address(0)) revert ZeroAddress();
+        if (address(kernel_) == address(0) || serverSigner_ == address(0) || initialOwner_ == address(0)) {
+            revert ZeroAddress();
+        }
+        if (address(kernel_).code.length == 0) revert InvalidKernel();
         kernel = kernel_;
+        initializer = msg.sender;
         serverSigner = serverSigner_;
+    }
+
+    /// @notice One-time binding for DeployAcp to pin allowedClient atomically while owner() is already admin.
+    function bindAllowedClient(address client_) external {
+        if (msg.sender != initializer && msg.sender != owner()) revert NotInitializer();
+        if (allowedClient != address(0)) revert AlreadyBound();
+        if (client_ == address(0)) revert ZeroAddress();
+        allowedClient = client_;
+        emit AllowedClientUpdated(address(0), client_);
+    }
+
+    function setAllowedClient(address newClient) external onlyOwner {
+        emit AllowedClientUpdated(allowedClient, newClient);
+        allowedClient = newClient;
     }
 
     function setServerSigner(address newSigner) external onlyOwner {
@@ -138,6 +170,7 @@ contract MeshukaEvaluator is Ownable2Step, EIP712 {
                 v.jobId,
                 v.deliverable,
                 v.decision,
+                v.provider,
                 v.player,
                 v.silverAmount,
                 v.microUsdcPerSilver,
@@ -171,6 +204,7 @@ contract MeshukaEvaluator is Ownable2Step, EIP712 {
 
         IERC8183.Job memory job = kernel.getJob(v.jobId);
         if (job.evaluator != address(this)) revert NotEvaluator();
+        if (allowedClient != address(0) && job.client != allowedClient) revert UnauthorizedClient();
         if (jobVerdict[v.jobId] != VERDICT_NONE) revert AlreadyEvaluated();
 
         bool submitted = job.status == IERC8183.JobStatus.Submitted;
@@ -183,9 +217,11 @@ contract MeshukaEvaluator is Ownable2Step, EIP712 {
 
         if (v.decision == DECISION_COMPLETE) {
             if (!submitted) revert WrongStatus();
-            _checkPolicy(v, job.budget);
+            _checkPolicy(v, job);
+            uint256 day = block.timestamp / 1 days;
+            dailyGlobalMicroUsdc[day] += v.microUsdcAmount;
             if (v.settlement == SETTLEMENT_REAL_WORLD) {
-                cashedOutSilver[v.player][block.timestamp / 1 days] += v.silverAmount;
+                cashedOutSilver[v.player][day] += v.silverAmount;
             }
             jobVerdict[v.jobId] = VERDICT_COMPLETE;
             jobVerdictHash[v.jobId] = digest;
@@ -193,7 +229,7 @@ contract MeshukaEvaluator is Ownable2Step, EIP712 {
             kernel.complete(v.jobId, digest, "");
             return VERDICT_COMPLETE;
         }
-        if (v.decision != DECISION_REJECT) revert PolicyViolation();
+        if (v.decision != DECISION_REJECT || v.provider != job.provider) revert PolicyViolation();
 
         jobVerdict[v.jobId] = VERDICT_REJECT;
         jobVerdictHash[v.jobId] = digest;
@@ -214,22 +250,33 @@ contract MeshukaEvaluator is Ownable2Step, EIP712 {
         return cashedOutSilver[player][timestamp / 1 days];
     }
 
+    function dailyGlobalPayout(uint256 timestamp) external view returns (uint256) {
+        return dailyGlobalMicroUsdc[timestamp / 1 days];
+    }
+
     /// @dev Rules for a signed complete. Reverts on the first one that fails.
-    function _checkPolicy(Verdict calldata v, uint256 budget) internal view {
+    function _checkPolicy(Verdict calldata v, IERC8183.Job memory job) internal view {
+        if (v.provider == address(0) || v.provider != job.provider) revert PolicyViolation();
         if (v.microUsdcPerSilver != MICRO_USDC_PER_SILVER) revert PolicyViolation();
-        if (v.silverAmount > type(uint256).max / MICRO_USDC_PER_SILVER) revert PolicyViolation();
+        if (v.silverAmount == 0 || v.silverAmount > type(uint256).max / MICRO_USDC_PER_SILVER) revert PolicyViolation();
         if (v.microUsdcAmount != v.silverAmount * MICRO_USDC_PER_SILVER) revert PolicyViolation();
         if (v.feeBps > MAX_FEE_BPS) revert PolicyViolation();
         if (v.channel != CHANNEL_STANDARD && v.channel != CHANNEL_BROKER) revert PolicyViolation();
         if (v.settlement != SETTLEMENT_IN_GAME && v.settlement != SETTLEMENT_REAL_WORLD) revert PolicyViolation();
         if (v.channel == CHANNEL_BROKER && v.settlement == SETTLEMENT_REAL_WORLD) revert PolicyViolation();
-        if (v.microUsdcAmount != budget) revert AmountMismatch(budget, v.microUsdcAmount);
+        if (v.microUsdcAmount != job.budget) revert AmountMismatch(job.budget, v.microUsdcAmount);
 
+        uint256 day = block.timestamp / 1 days;
         if (v.settlement == SETTLEMENT_REAL_WORLD) {
             if (v.player == address(0)) revert PolicyViolation();
-            uint256 remaining = PLAYER_DAILY_CASHOUT_CAP_SILVER - cashedOutSilver[v.player][block.timestamp / 1 days];
+            uint256 remaining = PLAYER_DAILY_CASHOUT_CAP_SILVER - cashedOutSilver[v.player][day];
             if (v.silverAmount > remaining) revert DailyCapExceeded(remaining);
+        } else if (v.silverAmount > PLAYER_DAILY_CASHOUT_CAP_SILVER) {
+            revert PolicyViolation();
         }
+
+        uint256 globalRemaining = DAILY_GLOBAL_CAP_MICRO_USDC - dailyGlobalMicroUsdc[day];
+        if (v.microUsdcAmount > globalRemaining) revert GlobalDailyCapExceeded(globalRemaining);
     }
 
     function _requireSupportedChain() internal view {
