@@ -24,7 +24,7 @@ Nothing here has been deployed or broadcast. The evaluator works only on Base (8
 - Peg is 1 Silver = 5000 micro-USDC. The golden_cases.lua value of 1000 is rejected.
 - `microUsdcAmount` must equal `silverAmount * 5000`, and must equal the job's escrowed budget (`AmountMismatch`).
 - Fee must be at most 500 bps. It is only checked; no fee is taken from the escrow.
-- Real-world cash-out is capped at 20,000 Silver per player per UTC day.
+- A signed complete must name a player, and payouts are capped at 20,000 Silver (100 USDC) per player per UTC day. In-game and real-world settlements share that cap, because both pay USDC from the escrow.
 - Broker channel cannot use real-world settlement.
 - Signed chain id must match the current chain.
 - The signing domain is readable through ERC-5267 (`eip712Domain`). It is still `MeshukaVerdict`, version `1`.

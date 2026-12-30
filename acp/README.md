@@ -27,7 +27,9 @@ This does not work for jobs judged by the deployed `MeshukaEvaluator`: it only j
 
 - **Do not fund a job that names this `MeshukaEvaluator` unless you are Sensei.** The kernel accepts the money, but the evaluator can neither complete nor reject the job, so the budget stays locked until the job expires.
 - **Refunds can come later than ERC-8183 describes.** A submitted job always gets 24 hours of review from submission, so `claimRefund` may open up to 24 hours after `expiredAt`. Read `evaluationDeadline(jobId)` for the exact time.
-- **Finished work can go unpaid when a daily cap is used up.** The verdict has to wait for the next UTC day, and a job submitted just after midnight may reach its refund deadline seconds after the cap resets. Six epochs on three chains is 18 jobs a day, so `MAX_BUDGET` of `55000000` (55 USDC) or less keeps one job per epoch and chain under the 1,000 USDC daily cap.
+- **Finished work can go unpaid when a daily cap is used up.** The verdict has to wait for the next UTC day, and a job submitted just after midnight may reach its refund deadline seconds after the cap resets. Six epochs on three chains is 18 jobs a day, so what fits depends on the player the server names in each verdict:
+  - **Same player on every job:** they share that player's 100 USDC a day, so keep `MAX_BUDGET` at `5555000` (5.555 USDC) or less.
+  - **A different player on every job:** only the 1,000 USDC daily cap applies, so `55000000` (55 USDC) or less fits.
 
 ## Build and test
 
@@ -55,7 +57,7 @@ BASE_RPC_URL=https://mainnet.base.org forge test --match-contract AcpBaseForkRel
 | `OPERATOR_ADDRESS` | yes | Hot server operator key for routine `SenseiCoordinator` job execution |
 | `SERVER_SIGNER` | yes | Signs Meshuka's verdicts (a key or an ERC-1271 contract such as a Safe) |
 | `RONIN_PROVIDER` | yes | Submits records and receives payment |
-| `MAX_BUDGET` | yes | Per-job USDC cap in micro-USDC (`1` .. `100000000`, e.g. `10000000` = 10 USDC). Keep it at `55000000` or less, see "Things to know" |
+| `MAX_BUDGET` | yes | Per-job USDC cap in micro-USDC (`1` .. `100000000`, e.g. `10000000` = 10 USDC). Keep it at `5555000` or less if every job names the same player, see "Things to know" |
 | `DEPLOYER_PRIVATE_KEY` | optional | Omit when using `--account deployer` (encrypted keystore) or `--ledger` |
 | `PAYMENT_TOKEN` | other networks only | Always USDC on Base (`0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`) and Base Sepolia |
 | `REPUTATION_REGISTRY` | other networks only | Defaults to the shared ERC-8004 registry on Base and Base Sepolia (`address(0)` disables reputation) |

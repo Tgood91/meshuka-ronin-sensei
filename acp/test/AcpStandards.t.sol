@@ -150,16 +150,25 @@ contract AcpStandardsTest is Test {
     }
 
     function _judge(uint256 id, uint8 decision) internal {
-        MeshukaEvaluator.Verdict memory v = MeshukaEvaluator.Verdict({
+        (MeshukaEvaluator.Verdict memory v, bytes memory sig) = _signed(id, decision, BUDGET);
+        evaluator.evaluate(v, sig);
+    }
+
+    function _signed(uint256 id, uint8 decision, uint256 amount)
+        internal
+        view
+        returns (MeshukaEvaluator.Verdict memory v, bytes memory sig)
+    {
+        v = MeshukaEvaluator.Verdict({
             kernel: address(kernel),
             jobId: id,
             deliverable: kernel.getJob(id).deliverable,
             decision: decision,
             provider: ronin,
             player: address(0x3001),
-            silverAmount: BUDGET / 5000,
+            silverAmount: amount / 5000,
             microUsdcPerSilver: 5000,
-            microUsdcAmount: BUDGET,
+            microUsdcAmount: amount,
             feeBps: 0,
             channel: 0,
             settlement: 0,
@@ -169,7 +178,36 @@ contract AcpStandardsTest is Test {
             chainId: block.chainid
         });
         (uint8 vv, bytes32 r, bytes32 s) = vm.sign(SIGNER_PK, evaluator.hashVerdict(v));
-        evaluator.evaluate(v, abi.encodePacked(r, s, vv));
+        sig = abi.encodePacked(r, s, vv);
+    }
+
+    /// @dev The README's MAX_BUDGET for a server that names one player on every epoch job.
+    function test_fullDayOfEpochJobsForOnePlayerFitsAt5555000() public {
+        uint256[3] memory chains = [sensei.BASE_CHAIN_ID(), sensei.MONAD_CHAIN_ID(), sensei.BNB_CHAIN_ID()];
+        uint256 budget = 5_555_000;
+        for (uint256 i; i < 18; i++) {
+            uint256 id = _submittedEpochJob(i / 3 + 1, chains[i % 3], bytes32(i + 1), budget);
+            (MeshukaEvaluator.Verdict memory v, bytes memory sig) = _signed(id, 1, budget);
+            evaluator.evaluate(v, sig);
+        }
+        assertEq(usdc.balanceOf(ronin), 18 * budget);
+
+        // 18 * 1,111 Silver leaves 2 of the 20,000, so a job for 3 more is refused.
+        uint256 extra = _submittedEpochJob(1, chains[0], "extra", 3 * 5000);
+        (MeshukaEvaluator.Verdict memory over, bytes memory overSig) = _signed(extra, 1, 3 * 5000);
+        vm.expectRevert(abi.encodeWithSelector(MeshukaEvaluator.DailyCapExceeded.selector, 2));
+        evaluator.evaluate(over, overSig);
+    }
+
+    function _submittedEpochJob(uint256 epoch, uint256 chain, bytes32 record, uint256 budget)
+        internal
+        returns (uint256 id)
+    {
+        vm.startPrank(operator);
+        id = sensei.openEpochJob(epoch, chain, record);
+        sensei.fundEpochJob(id, budget);
+        vm.stopPrank();
+        _submit(id, record);
     }
 
     // ---- deploy script
