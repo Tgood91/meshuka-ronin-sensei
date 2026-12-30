@@ -43,7 +43,7 @@ The registry follows ERC-8004 Identity Registry behavior:
 - `getAgentWallet` / `unsetAgentWallet`
 - Transfer clears `agentWallet` to the zero address. The new owner must verify a wallet again.
 
-EIP-712 domain name is `ERC8004IdentityRegistry`, version `1`. The signed struct is `AgentWalletSet(uint256 agentId,address newWallet,address owner,uint256 deadline)`, matching the public ERC-8004 reference contracts. The deadline may be at most 5 minutes ahead, also matching that reference. The ERC-8004 text itself does not spell out the struct or the 5 minute cap.
+EIP-712 domain name is `ERC8004IdentityRegistry`, version `1`. The signed struct is `AgentWalletSet(uint256 agentId,address newWallet,address owner,uint256 nonce,uint256 deadline)`, where `nonce` is `walletNonces(agentId)`. The shared ERC-8004 registry on Base uses the same struct without `nonce`, so a signature made for one is rejected by the other. Ronin's live agent uses the shared registry's format. The deadline may be at most 5 minutes ahead, also matching that reference. The ERC-8004 text itself does not spell out the struct or the 5 minute cap.
 
 The caller of `setAgentWallet`, `unsetAgentWallet`, `setAgentURI`, and `setMetadata` must be the token owner or an approved operator.
 

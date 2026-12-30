@@ -178,6 +178,9 @@ contract DeployAcp is Script {
         require(c.admin != c.roninProvider, "ADMIN_ADDRESS is RONIN_PROVIDER");
         require(c.admin != deployer, "ADMIN_ADDRESS is the deployer");
         require(c.operator != c.treasury, "OPERATOR_ADDRESS is TREASURY_ADDRESS");
+        require(c.operator != c.serverSigner, "OPERATOR_ADDRESS is SERVER_SIGNER");
+        require(c.operator != c.roninProvider, "OPERATOR_ADDRESS is RONIN_PROVIDER");
+        require(c.operator != deployer, "OPERATOR_ADDRESS is the deployer");
         require(c.serverSigner != c.treasury, "SERVER_SIGNER is TREASURY_ADDRESS");
         require(c.roninProvider != c.treasury, "RONIN_PROVIDER is TREASURY_ADDRESS");
         require(deployer != c.treasury, "deployer is TREASURY_ADDRESS");

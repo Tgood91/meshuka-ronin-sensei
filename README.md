@@ -250,9 +250,9 @@ From each project folder:
 forge test
 ```
 
-Sensei's suite has 25 tests. They cover job creation with the three roles, funding, Ronin submitting the record, a mismatched deliverable, provider-only submission, Sensei's inability to complete or reject a submitted or funded job, rejection while Open, evaluator completion and rejection, bad epoch, bad chain, empty record, unset roles, duplicates, owner-only calls, funding checks, unknown jobs, withdrawals, two-step ownership, reopening a record, and the fixed kernel.
+Sensei's suite has 33 tests, including fuzz tests and an invariant test that every USDC is accounted for. They cover job creation with the three roles, funding, Ronin submitting the record, a mismatched deliverable, provider-only submission, Sensei's inability to complete or reject a submitted or funded job, rejection while Open, evaluator completion and rejection, bad epoch, bad chain, empty record, unset roles, duplicates, owner-only calls, funding checks, unknown jobs, withdrawals, two-step ownership, reopening a record, and the fixed kernel.
 
-Meshuka has 41 tests, Ronin has 38, and `acp` has 26, including an invariant test that the kernel always holds exactly the budgets of its live jobs.
+Meshuka has 44 tests, Ronin has 38, and `acp` has 27, including an invariant test that the kernel always holds exactly the budgets of its live jobs.
 
 ## License
 

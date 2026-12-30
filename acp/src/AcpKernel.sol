@@ -98,6 +98,8 @@ contract AcpKernel is IERC8183, ReentrancyGuard {
 
     /// @notice Effective deadline for evaluation/refund on a job.
     ///         Submitted jobs get at least REVIEW_GRACE_PERIOD from submission time.
+    /// @dev Differs from ERC-8183, which allows claimRefund as soon as expiredAt passes. Here a
+    ///      job submitted close to expiredAt can be refunded up to REVIEW_GRACE_PERIOD later.
     function evaluationDeadline(uint256 jobId) public view returns (uint256) {
         Job storage job = _requireJob(jobId);
         if (job.status == JobStatus.Submitted) {

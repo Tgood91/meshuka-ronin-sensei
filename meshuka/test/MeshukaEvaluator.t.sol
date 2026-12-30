@@ -463,17 +463,19 @@ contract MeshukaEvaluatorTest is Test {
         }
     }
 
-    function testFuzz_dailyCashOutCap(uint256 first, uint256 second) public {
+    function testFuzz_dailyCashOutCap(uint256 first, uint256 second, bool firstInGame, bool secondInGame) public {
         first = bound(first, 1, 20_000);
         second = bound(second, 1, 40_000);
 
         (uint256 jobId, bytes32 deliverable) = _submittedJob(first * 5000);
         MeshukaEvaluator.Verdict memory v = _cashOut(jobId, deliverable, first, 1);
+        if (firstInGame) v.settlement = evaluator.SETTLEMENT_IN_GAME();
         assertEq(evaluator.evaluate(v, _sign(v, SIGNER_PK)), evaluator.VERDICT_COMPLETE());
         assertEq(evaluator.dailyCashedOut(player, block.timestamp), first);
 
         (uint256 jobId2, bytes32 deliverable2) = _submittedJob(second * 5000);
         MeshukaEvaluator.Verdict memory v2 = _cashOut(jobId2, deliverable2, second, 2);
+        if (secondInGame) v2.settlement = evaluator.SETTLEMENT_IN_GAME();
         if (second <= 20_000 - first) {
             assertEq(evaluator.evaluate(v2, _sign(v2, SIGNER_PK)), evaluator.VERDICT_COMPLETE());
             assertEq(evaluator.dailyCashedOut(player, block.timestamp), first + second);
@@ -506,13 +508,69 @@ contract MeshukaEvaluatorTest is Test {
         assertEq(evaluator.evaluate(v, _sign(v, SIGNER_PK)), evaluator.VERDICT_COMPLETE());
     }
 
+    function test_deployerCannotBindClientOnceOwnerHasChosen() public {
+        address owner = address(0x5AFE);
+        MeshukaEvaluator fresh = new MeshukaEvaluator(evaluator.kernel(), evaluator.serverSigner(), owner);
+        fresh.bindAllowedClient(client);
+
+        vm.prank(owner);
+        fresh.setAllowedClient(address(0));
+        vm.expectRevert(MeshukaEvaluator.AlreadyBound.selector);
+        fresh.bindAllowedClient(address(0xE711));
+        assertEq(fresh.allowedClient(), address(0));
+
+        // The owner's own choice before any binding also ends the deployer's turn.
+        fresh = new MeshukaEvaluator(evaluator.kernel(), evaluator.serverSigner(), owner);
+        vm.prank(owner);
+        fresh.setAllowedClient(address(0));
+        vm.expectRevert(MeshukaEvaluator.AlreadyBound.selector);
+        fresh.bindAllowedClient(address(0xE711));
+    }
+
     function test_inGameSilverAboveCapReverts() public {
         uint256 tooMuchSilver = 20_001;
         (uint256 jobId, bytes32 deliverable) = _submittedJob(tooMuchSilver * 5000);
         MeshukaEvaluator.Verdict memory v = _baseVerdict(jobId, deliverable);
         v.silverAmount = tooMuchSilver;
         v.microUsdcAmount = tooMuchSilver * 5000;
+        _expectRefused(v, abi.encodeWithSelector(MeshukaEvaluator.DailyCapExceeded.selector, 20_000));
+    }
+
+    function test_inGameAndRealWorldShareThePlayerDailyCap() public {
+        (uint256 jobId, bytes32 deliverable) = _submittedJob(15_000 * 5000);
+        MeshukaEvaluator.Verdict memory v = _cashOut(jobId, deliverable, 15_000, 1);
+        v.settlement = evaluator.SETTLEMENT_IN_GAME();
+        evaluator.evaluate(v, _sign(v, SIGNER_PK));
+        assertEq(evaluator.dailyCashedOut(player, block.timestamp), 15_000);
+
+        (jobId, deliverable) = _submittedJob(5_000 * 5000);
+        v = _cashOut(jobId, deliverable, 5_000, 2);
+        evaluator.evaluate(v, _sign(v, SIGNER_PK));
+        assertEq(evaluator.dailyCashedOut(player, block.timestamp), 20_000);
+
+        // The cap is used up for this player, by either route, but not for another player.
+        (jobId, deliverable) = _submittedJob(5000);
+        v = _cashOut(jobId, deliverable, 1, 3);
+        _expectRefused(v, abi.encodeWithSelector(MeshukaEvaluator.DailyCapExceeded.selector, 0));
+        v.settlement = evaluator.SETTLEMENT_IN_GAME();
+        _expectRefused(v, abi.encodeWithSelector(MeshukaEvaluator.DailyCapExceeded.selector, 0));
+        v.player = address(0xB0B);
+        assertEq(evaluator.evaluate(v, _sign(v, SIGNER_PK)), evaluator.VERDICT_COMPLETE());
+        assertEq(evaluator.dailyCashedOut(address(0xB0B), block.timestamp), 1);
+    }
+
+    function test_completeMustNameAPlayer() public {
+        (uint256 jobId, bytes32 deliverable) = _submittedJob();
+        MeshukaEvaluator.Verdict memory v = _baseVerdict(jobId, deliverable);
+        v.player = address(0);
         _expectRefused(v, abi.encodeWithSelector(MeshukaEvaluator.PolicyViolation.selector));
+        v.settlement = evaluator.SETTLEMENT_REAL_WORLD();
+        _expectRefused(v, abi.encodeWithSelector(MeshukaEvaluator.PolicyViolation.selector));
+
+        // A reject pays nobody, so it needs no player and uses none of the cap.
+        v.decision = evaluator.DECISION_REJECT();
+        assertEq(evaluator.evaluate(v, _sign(v, SIGNER_PK)), evaluator.VERDICT_REJECT());
+        assertEq(evaluator.dailyCashedOut(address(0), block.timestamp), 0);
     }
 
     function test_globalDailyCapRevertsThenPaysNextDay() public {
@@ -521,6 +579,7 @@ contract MeshukaEvaluatorTest is Test {
         for (uint256 i = 1; i <= 10; i++) {
             (uint256 jid, bytes32 deliv) = _submittedJob(batchBudget);
             MeshukaEvaluator.Verdict memory v = _baseVerdict(jid, deliv);
+            v.player = address(uint160(0x5000 + i)); // each player may use a full 100 USDC a day
             v.silverAmount = 20_000;
             v.microUsdcAmount = batchBudget;
             v.nonce = 100 + i;

@@ -31,7 +31,9 @@ import {IERC8183} from "./interfaces/IERC8183.sol";
 ///   micro-USDC is rejected.
 /// - Silver amounts are whole units. micro-USDC must equal silver * 5000.
 /// - Fee cap is 500 bps. feeBps is only checked: no fee is taken from the escrow.
-/// - A real-world cash-out is capped at 20,000 Silver per player per UTC day.
+/// - Payouts are capped at 20,000 Silver (100 USDC) per player per UTC day. In-game and
+///   real-world settlements share that cap, because both pay USDC from the escrow.
+/// - A signed complete must name a player.
 /// - The underground broker is in-game cash only and cannot settle in the real world.
 /// - Base mainnet (8453), Ethereum mainnet (1), Base Sepolia (84532), and local
 ///   Foundry chain (31337) are allowed. Signed chainId must match block.chainid.
@@ -85,12 +87,16 @@ contract MeshukaEvaluator is Ownable2Step, EIP712 {
     IERC8183 public immutable kernel;
     address public immutable initializer;
     address public serverSigner;
+    /// @notice Only client whose jobs can be judged. Zero allows any client.
     address public allowedClient;
+    /// @notice True once allowedClient was chosen, after which only the owner can change it.
+    bool public allowedClientBound;
 
     mapping(uint256 => uint8) public jobVerdict;
     mapping(uint256 => bytes32) public jobVerdictHash;
     mapping(uint256 => bool) public nonceUsed;
     mapping(bytes32 => bool) public idempotencyUsed;
+    /// @notice Silver paid out per player and UTC day, in-game and real-world together.
     mapping(address => mapping(uint256 => uint256)) public cashedOutSilver;
     mapping(uint256 => uint256) public dailyGlobalMicroUsdc;
 
@@ -133,17 +139,20 @@ contract MeshukaEvaluator is Ownable2Step, EIP712 {
         serverSigner = serverSigner_;
     }
 
-    /// @notice One-time binding for DeployAcp to pin allowedClient atomically while owner() is already admin.
+    /// @notice One-time binding for DeployAcp to pin allowedClient while owner() is already admin.
+    /// @dev Stays used up even if the owner later clears allowedClient, so the deployer keeps no power.
     function bindAllowedClient(address client_) external {
         if (msg.sender != initializer && msg.sender != owner()) revert NotInitializer();
-        if (allowedClient != address(0)) revert AlreadyBound();
+        if (allowedClientBound) revert AlreadyBound();
         if (client_ == address(0)) revert ZeroAddress();
+        allowedClientBound = true;
         allowedClient = client_;
         emit AllowedClientUpdated(address(0), client_);
     }
 
     function setAllowedClient(address newClient) external onlyOwner {
         emit AllowedClientUpdated(allowedClient, newClient);
+        allowedClientBound = true;
         allowedClient = newClient;
     }
 
@@ -220,9 +229,7 @@ contract MeshukaEvaluator is Ownable2Step, EIP712 {
             _checkPolicy(v, job);
             uint256 day = block.timestamp / 1 days;
             dailyGlobalMicroUsdc[day] += v.microUsdcAmount;
-            if (v.settlement == SETTLEMENT_REAL_WORLD) {
-                cashedOutSilver[v.player][day] += v.silverAmount;
-            }
+            cashedOutSilver[v.player][day] += v.silverAmount;
             jobVerdict[v.jobId] = VERDICT_COMPLETE;
             jobVerdictHash[v.jobId] = digest;
             emit VerdictRecorded(v.jobId, VERDICT_COMPLETE, digest, digest);
@@ -246,6 +253,7 @@ contract MeshukaEvaluator is Ownable2Step, EIP712 {
         return jobVerdict[jobId] == VERDICT_REJECT;
     }
 
+    /// @notice Silver paid out for a player on that UTC day, in-game and real-world together.
     function dailyCashedOut(address player, uint256 timestamp) external view returns (uint256) {
         return cashedOutSilver[player][timestamp / 1 days];
     }
@@ -257,6 +265,7 @@ contract MeshukaEvaluator is Ownable2Step, EIP712 {
     /// @dev Rules for a signed complete. Reverts on the first one that fails.
     function _checkPolicy(Verdict calldata v, IERC8183.Job memory job) internal view {
         if (v.provider == address(0) || v.provider != job.provider) revert PolicyViolation();
+        if (v.player == address(0)) revert PolicyViolation();
         if (v.microUsdcPerSilver != MICRO_USDC_PER_SILVER) revert PolicyViolation();
         if (v.silverAmount == 0 || v.silverAmount > type(uint256).max / MICRO_USDC_PER_SILVER) revert PolicyViolation();
         if (v.microUsdcAmount != v.silverAmount * MICRO_USDC_PER_SILVER) revert PolicyViolation();
@@ -267,13 +276,8 @@ contract MeshukaEvaluator is Ownable2Step, EIP712 {
         if (v.microUsdcAmount != job.budget) revert AmountMismatch(job.budget, v.microUsdcAmount);
 
         uint256 day = block.timestamp / 1 days;
-        if (v.settlement == SETTLEMENT_REAL_WORLD) {
-            if (v.player == address(0)) revert PolicyViolation();
-            uint256 remaining = PLAYER_DAILY_CASHOUT_CAP_SILVER - cashedOutSilver[v.player][day];
-            if (v.silverAmount > remaining) revert DailyCapExceeded(remaining);
-        } else if (v.silverAmount > PLAYER_DAILY_CASHOUT_CAP_SILVER) {
-            revert PolicyViolation();
-        }
+        uint256 remaining = PLAYER_DAILY_CASHOUT_CAP_SILVER - cashedOutSilver[v.player][day];
+        if (v.silverAmount > remaining) revert DailyCapExceeded(remaining);
 
         uint256 globalRemaining = DAILY_GLOBAL_CAP_MICRO_USDC - dailyGlobalMicroUsdc[day];
         if (v.microUsdcAmount > globalRemaining) revert GlobalDailyCapExceeded(globalRemaining);
