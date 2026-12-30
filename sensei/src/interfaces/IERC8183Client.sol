@@ -46,9 +46,3 @@ interface IERC8183Client {
 
     function getJob(uint256 jobId) external view returns (Job memory);
 }
-
-/// @notice Minimal ERC-20 surface used only to escrow the mock payment token in tests.
-interface ISenseiPaymentToken {
-    function approve(address spender, uint256 amount) external returns (bool);
-    function balanceOf(address account) external view returns (uint256);
-}

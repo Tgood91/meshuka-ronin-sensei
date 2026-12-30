@@ -1,13 +1,24 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {IACPHook} from "meshuka/interfaces/IACPHook.sol";
 import {IERC8183} from "meshuka/interfaces/IERC8183.sol";
 
-interface IERC20Minimal {
-    function balanceOf(address account) external view returns (uint256);
-    function transfer(address to, uint256 amount) external returns (bool);
-    function transferFrom(address from, address to, uint256 amount) external returns (bool);
+/// @notice The one ERC-3009 call the kernel uses. USDC implements it (FiatToken v2.2),
+///         and the bytes signature form also accepts ERC-1271 contract wallets.
+interface IERC3009 {
+    function receiveWithAuthorization(
+        address from,
+        address to,
+        uint256 value,
+        uint256 validAfter,
+        uint256 validBefore,
+        bytes32 nonce,
+        bytes calldata signature
+    ) external;
 }
 
 /// @title AcpKernel
@@ -20,34 +31,41 @@ interface IERC20Minimal {
 ///         Security properties:
 ///         - Reentrancy lock across all state-changing lifecycle functions.
 ///         - Checks-Effects-Interactions (CEI) ordering for all escrow movements.
-///         - Safe ERC-20 transfer wrapper handling both bool and non-bool returns.
+///         - OpenZeppelin SafeERC20 and ReentrancyGuard.
 ///         - Balance-delta check on fund() to reject fee-on-transfer / rebasing tokens.
 ///         - Hooks (`IACPHook`) invoked on setProvider, setBudget, fund, submit,
 ///           complete, and reject; claimRefund is deliberately unhooked so expired
 ///           escrow refunds can never be blocked.
-contract AcpKernel is IERC8183 {
+///
+///         Funding by signature: `fundWithAuthorization` lets a client fund with an
+///         ERC-3009 signature instead of an approval, and lets anyone relay it.
+contract AcpKernel is IERC8183, ReentrancyGuard {
+    using SafeERC20 for IERC20;
+
     address public immutable paymentToken;
 
     uint256 public jobCounter;
     mapping(uint256 => Job) private _jobs;
-
-    uint256 private _locked = 1;
+    /// @notice Job brief given at creation. Kept out of `Job` so getJob stays cheap for hooks.
+    mapping(uint256 => string) public jobDescription;
 
     event JobCreated(
         uint256 indexed jobId,
         address indexed client,
-        address provider,
+        address indexed provider,
         address evaluator,
         uint256 expiredAt,
         address hook
     );
     event ProviderSet(uint256 indexed jobId, address indexed provider);
     event BudgetSet(uint256 indexed jobId, uint256 amount);
-    event JobFunded(uint256 indexed jobId, uint256 budget);
-    event JobSubmitted(uint256 indexed jobId, bytes32 deliverable);
-    event JobCompleted(uint256 indexed jobId, bytes32 reason);
-    event JobRejected(uint256 indexed jobId, bytes32 reason, address indexed rejector);
+    event JobFunded(uint256 indexed jobId, address indexed client, uint256 amount);
+    event JobSubmitted(uint256 indexed jobId, address indexed provider, bytes32 deliverable);
+    event JobCompleted(uint256 indexed jobId, address indexed evaluator, bytes32 reason);
+    event JobRejected(uint256 indexed jobId, address indexed rejector, bytes32 reason);
     event JobExpired(uint256 indexed jobId);
+    event PaymentReleased(uint256 indexed jobId, address indexed provider, uint256 amount);
+    event Refunded(uint256 indexed jobId, address indexed client, uint256 amount);
 
     error ZeroAddress();
     error InvalidJob();
@@ -59,16 +77,7 @@ contract AcpKernel is IERC8183 {
     error ProviderNotSet();
     error JobAlreadyExpired();
     error NotExpired();
-    error Reentrancy();
-    error TokenTransferFailed();
     error FeeOnTransferNotSupported();
-
-    modifier nonReentrant() {
-        if (_locked != 1) revert Reentrancy();
-        _locked = 2;
-        _;
-        _locked = 1;
-    }
 
     constructor(address paymentToken_) {
         if (paymentToken_ == address(0)) revert ZeroAddress();
@@ -85,7 +94,7 @@ contract AcpKernel is IERC8183 {
         address provider,
         address evaluator,
         uint256 expiredAt,
-        string calldata,
+        string calldata description,
         address hook
     ) external nonReentrant returns (uint256 jobId) {
         if (evaluator == address(0)) revert ZeroAddress();
@@ -103,6 +112,7 @@ contract AcpKernel is IERC8183 {
             status: JobStatus.Open,
             deliverable: bytes32(0)
         });
+        jobDescription[jobId] = description;
         emit JobCreated(jobId, msg.sender, provider, evaluator, expiredAt, hook);
     }
 
@@ -133,25 +143,78 @@ contract AcpKernel is IERC8183 {
     }
 
     function fund(uint256 jobId, uint256 expectedBudget, bytes calldata optParams) external nonReentrant {
-        Job storage job = _requireJob(jobId);
-        if (job.status != JobStatus.Open) revert WrongStatus();
+        Job storage job = _requireFundable(jobId, expectedBudget);
         if (msg.sender != job.client) revert Unauthorized();
+
+        _beforeHook(job.hook, jobId, this.fund.selector, optParams);
+        job.status = JobStatus.Funded;
+
+        uint256 balanceBefore = IERC20(paymentToken).balanceOf(address(this));
+        IERC20(paymentToken).safeTransferFrom(msg.sender, address(this), expectedBudget);
+        _finishFunding(jobId, job, expectedBudget, balanceBefore, optParams);
+    }
+
+    /// @notice Fund a job with the client's ERC-3009 `ReceiveWithAuthorization` signature.
+    /// @dev Anyone may relay it, so the client needs no gas and no approval. The signed
+    ///      `from` is the job client, `to` is this kernel, `value` is the budget, and `nonce`
+    ///      must be `authorizationNonce(...)`, which ties the signature to this one job.
+    ///      Hooks see this as `fund`.
+    function fundWithAuthorization(
+        uint256 jobId,
+        uint256 expectedBudget,
+        bytes calldata optParams,
+        uint256 validAfter,
+        uint256 validBefore,
+        bytes calldata signature
+    ) external nonReentrant {
+        Job storage job = _requireFundable(jobId, expectedBudget);
+
+        _beforeHook(job.hook, jobId, this.fund.selector, optParams);
+        job.status = JobStatus.Funded;
+
+        uint256 balanceBefore = IERC20(paymentToken).balanceOf(address(this));
+        IERC3009(paymentToken).receiveWithAuthorization(
+            job.client,
+            address(this),
+            expectedBudget,
+            validAfter,
+            validBefore,
+            authorizationNonce(jobId, expectedBudget, optParams),
+            signature
+        );
+        _finishFunding(jobId, job, expectedBudget, balanceBefore, optParams);
+    }
+
+    /// @notice The ERC-3009 nonce a client signs to fund `jobId`. Binding the job, budget and
+    ///         hook data here stops a relayer from using the signature for anything else.
+    function authorizationNonce(uint256 jobId, uint256 expectedBudget, bytes calldata optParams)
+        public
+        view
+        returns (bytes32)
+    {
+        return keccak256(abi.encode(block.chainid, address(this), jobId, expectedBudget, keccak256(optParams)));
+    }
+
+    function _requireFundable(uint256 jobId, uint256 expectedBudget) internal view returns (Job storage job) {
+        job = _requireJob(jobId);
+        if (job.status != JobStatus.Open) revert WrongStatus();
         if (job.provider == address(0)) revert ProviderNotSet();
         if (job.budget == 0) revert ZeroBudget();
         if (job.budget != expectedBudget) revert BudgetMismatch();
         if (block.timestamp >= job.expiredAt) revert JobAlreadyExpired();
+    }
 
-        _beforeHook(job.hook, jobId, this.fund.selector, optParams);
-
-        job.status = JobStatus.Funded;
-        uint256 amount = job.budget;
-
-        uint256 balanceBefore = IERC20Minimal(paymentToken).balanceOf(address(this));
-        _safeTransferFrom(paymentToken, msg.sender, address(this), amount);
-        uint256 balanceAfter = IERC20Minimal(paymentToken).balanceOf(address(this));
-        if (balanceAfter - balanceBefore != amount) revert FeeOnTransferNotSupported();
-
-        emit JobFunded(jobId, amount);
+    function _finishFunding(
+        uint256 jobId,
+        Job storage job,
+        uint256 amount,
+        uint256 balanceBefore,
+        bytes calldata optParams
+    ) internal {
+        if (IERC20(paymentToken).balanceOf(address(this)) - balanceBefore != amount) {
+            revert FeeOnTransferNotSupported();
+        }
+        emit JobFunded(jobId, job.client, amount);
         _afterHook(job.hook, jobId, this.fund.selector, optParams);
     }
 
@@ -165,7 +228,7 @@ contract AcpKernel is IERC8183 {
         _beforeHook(job.hook, jobId, this.submit.selector, data);
         job.status = JobStatus.Submitted;
         job.deliverable = deliverable;
-        emit JobSubmitted(jobId, deliverable);
+        emit JobSubmitted(jobId, msg.sender, deliverable);
         _afterHook(job.hook, jobId, this.submit.selector, data);
     }
 
@@ -179,9 +242,10 @@ contract AcpKernel is IERC8183 {
         _beforeHook(job.hook, jobId, this.complete.selector, data);
 
         job.status = JobStatus.Completed;
-        _safeTransfer(paymentToken, job.provider, job.budget);
+        IERC20(paymentToken).safeTransfer(job.provider, job.budget);
 
-        emit JobCompleted(jobId, reason);
+        emit JobCompleted(jobId, msg.sender, reason);
+        emit PaymentReleased(jobId, job.provider, job.budget);
         _afterHook(job.hook, jobId, this.complete.selector, data);
     }
 
@@ -200,11 +264,8 @@ contract AcpKernel is IERC8183 {
 
         bool shouldRefund = job.status == JobStatus.Funded || job.status == JobStatus.Submitted;
         job.status = JobStatus.Rejected;
-        if (shouldRefund) {
-            _safeTransfer(paymentToken, job.client, job.budget);
-        }
-
-        emit JobRejected(jobId, reason, msg.sender);
+        emit JobRejected(jobId, msg.sender, reason);
+        if (shouldRefund) _refund(jobId, job);
         _afterHook(job.hook, jobId, this.reject.selector, data);
     }
 
@@ -214,8 +275,13 @@ contract AcpKernel is IERC8183 {
         if (block.timestamp < job.expiredAt) revert NotExpired();
 
         job.status = JobStatus.Expired;
-        _safeTransfer(paymentToken, job.client, job.budget);
         emit JobExpired(jobId);
+        _refund(jobId, job);
+    }
+
+    function _refund(uint256 jobId, Job storage job) internal {
+        IERC20(paymentToken).safeTransfer(job.client, job.budget);
+        emit Refunded(jobId, job.client, job.budget);
     }
 
     function _requireJob(uint256 jobId) internal view returns (Job storage job) {
@@ -233,16 +299,5 @@ contract AcpKernel is IERC8183 {
         if (hook != address(0)) {
             IACPHook(hook).afterAction(jobId, selector, data);
         }
-    }
-
-    function _safeTransfer(address token, address to, uint256 amount) internal {
-        (bool ok, bytes memory ret) = token.call(abi.encodeWithSelector(IERC20Minimal.transfer.selector, to, amount));
-        if (!ok || (ret.length != 0 && !abi.decode(ret, (bool)))) revert TokenTransferFailed();
-    }
-
-    function _safeTransferFrom(address token, address from, address to, uint256 amount) internal {
-        (bool ok, bytes memory ret) =
-            token.call(abi.encodeWithSelector(IERC20Minimal.transferFrom.selector, from, to, amount));
-        if (!ok || (ret.length != 0 && !abi.decode(ret, (bool)))) revert TokenTransferFailed();
     }
 }

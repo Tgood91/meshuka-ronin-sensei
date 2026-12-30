@@ -7,6 +7,8 @@ import {IERC8183Client} from "../src/interfaces/IERC8183Client.sol";
 import {MockERC8183} from "./mocks/MockERC8183.sol";
 import {MockUSDC} from "./mocks/MockUSDC.sol";
 import {IERC8183} from "./mocks/IERC8183.sol";
+import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
 contract SenseiCoordinatorTest is Test {
     MockUSDC usdc;
@@ -260,23 +262,26 @@ contract SenseiCoordinatorTest is Test {
     }
 
     function test_onlyOwnerOpensFundsRejectsAndConfigures() public {
+        bytes memory notOwner = abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, stranger);
         vm.startPrank(stranger);
-        vm.expectRevert(SenseiCoordinator.NotOwner.selector);
+        vm.expectRevert(notOwner);
         sensei.openEpochJob(1, 8453, RECORD);
-        vm.expectRevert(SenseiCoordinator.NotOwner.selector);
+        vm.expectRevert(notOwner);
         sensei.setKernel(address(kernel));
-        vm.expectRevert(SenseiCoordinator.NotOwner.selector);
+        vm.expectRevert(notOwner);
         sensei.setRoninProvider(ronin);
-        vm.expectRevert(SenseiCoordinator.NotOwner.selector);
+        vm.expectRevert(notOwner);
         sensei.setMeshukaEvaluator(meshuka);
+        vm.expectRevert(notOwner);
+        sensei.withdraw(IERC20(address(usdc)), stranger, 0);
         vm.stopPrank();
 
         uint256 jobId = sensei.openEpochJob(1, 8453, RECORD);
         vm.prank(stranger);
-        vm.expectRevert(SenseiCoordinator.NotOwner.selector);
+        vm.expectRevert(notOwner);
         sensei.fundEpochJob(jobId, BUDGET);
         vm.prank(stranger);
-        vm.expectRevert(SenseiCoordinator.NotOwner.selector);
+        vm.expectRevert(notOwner);
         sensei.rejectOpenEpochJob(jobId, bytes32(0));
     }
 
@@ -296,5 +301,65 @@ contract SenseiCoordinatorTest is Test {
         sensei.getEpochJob(99);
         vm.expectRevert(SenseiCoordinator.UnknownJob.selector);
         sensei.deliverableMatches(99);
+    }
+
+    function test_ownerWithdrawsRefund() public {
+        uint256 jobId = _openFunded(1, 8453, RECORD);
+        vm.warp(block.timestamp + 1 days);
+        kernel.claimRefund(jobId);
+        assertEq(usdc.balanceOf(address(sensei)), BUDGET);
+
+        address treasury = address(0x7EA);
+        vm.expectRevert(SenseiCoordinator.ZeroAddress.selector);
+        sensei.withdraw(IERC20(address(usdc)), address(0), BUDGET);
+        sensei.withdraw(IERC20(address(usdc)), treasury, BUDGET);
+        assertEq(usdc.balanceOf(treasury), BUDGET);
+    }
+
+    function test_ownershipIsTwoStepAndCannotBeRenounced() public {
+        sensei.transferOwnership(stranger);
+        assertEq(sensei.owner(), owner);
+        vm.prank(stranger);
+        sensei.acceptOwnership();
+        assertEq(sensei.owner(), stranger);
+        vm.prank(stranger);
+        vm.expectRevert(SenseiCoordinator.RenounceDisabled.selector);
+        sensei.renounceOwnership();
+    }
+
+    function test_recordCanBeReopenedAfterRejectOrExpiryOnly() public {
+        uint256 first = sensei.openEpochJob(1, 8453, RECORD);
+        sensei.rejectOpenEpochJob(first, bytes32("cancel"));
+
+        uint256 second = _openFunded(1, 8453, RECORD);
+        assertEq(sensei.jobForRecord(sensei.recordKey(1, 8453, RECORD)), second);
+        vm.expectRevert(abi.encodeWithSelector(SenseiCoordinator.DuplicateRecord.selector, second));
+        sensei.openEpochJob(1, 8453, RECORD);
+
+        vm.warp(block.timestamp + 1 days);
+        kernel.claimRefund(second);
+        uint256 third = _openFunded(1, 8453, RECORD);
+        vm.prank(ronin);
+        kernel.submit(third, RECORD, "");
+        vm.prank(meshuka);
+        kernel.complete(third, bytes32("ok"), "");
+
+        vm.expectRevert(abi.encodeWithSelector(SenseiCoordinator.DuplicateRecord.selector, third));
+        sensei.openEpochJob(1, 8453, RECORD);
+    }
+
+    function test_kernelIsFixedAfterFirstJob() public {
+        MockERC8183 other = new MockERC8183(usdc);
+        sensei.setKernel(address(other));
+        sensei.openEpochJob(1, 8453, RECORD);
+        vm.expectRevert(SenseiCoordinator.KernelLocked.selector);
+        sensei.setKernel(address(kernel));
+    }
+
+    function test_expectedDeliverable() public {
+        uint256 jobId = sensei.openEpochJob(1, 8453, RECORD);
+        assertEq(sensei.expectedDeliverable(jobId), RECORD);
+        vm.expectRevert(SenseiCoordinator.UnknownJob.selector);
+        sensei.expectedDeliverable(99);
     }
 }

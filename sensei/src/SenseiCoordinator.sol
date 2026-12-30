@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
-import {IERC8183Client, ISenseiPaymentToken} from "./interfaces/IERC8183Client.sol";
+import {Ownable, Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {IERC8183Client} from "./interfaces/IERC8183Client.sol";
 
 /// @title SenseiCoordinator
 /// @notice Sensei is the ACP / ERC-8183 client that joins Ronin and Meshuka.
@@ -24,9 +27,14 @@ import {IERC8183Client, ISenseiPaymentToken} from "./interfaces/IERC8183Client.s
 ///         The earlier off-kernel review record (request / submit / close) is
 ///         replaced by this job flow. The kernel job is now the review.
 ///
+///         Refunds from rejected or expired jobs come back to this contract. The
+///         owner takes tokens out with `withdraw`.
+///
 ///         Sensei is not an ERC-8004 identity NFT. Swaps and broadcasts stay
-///         disabled. Nothing here is deployed.
-contract SenseiCoordinator {
+///         disabled.
+contract SenseiCoordinator is Ownable2Step {
+    using SafeERC20 for IERC20;
+
     struct EpochJob {
         uint256 jobId;
         uint256 epoch;
@@ -48,18 +56,19 @@ contract SenseiCoordinator {
     bool public constant SWAPS_ENABLED = false;
     bool public constant BROADCAST_ENABLED = false;
 
-    address public owner;
     IERC8183Client public kernel;
     address public roninProvider;
     address public meshukaEvaluator;
     /// @notice Optional ERC-8183 hook passed to createJob (for example Meshuka's verdict hook).
     address public jobHook;
-    /// @notice Optional escrow token. Only the mock USDC is used, and only in tests.
-    ISenseiPaymentToken public paymentToken;
+    /// @notice Escrow token. Must be the kernel's payment token before a job can be funded.
+    IERC20 public paymentToken;
 
     mapping(uint256 => EpochJob) private _epochJobs;
     /// @notice Job id opened for keccak256(epoch, chainId, recordHash), or 0.
     mapping(bytes32 => uint256) public jobForRecord;
+    /// @notice Set once the first job is opened. Job ids belong to one kernel, so it is then fixed.
+    bool public kernelLocked;
 
     event KernelSet(address indexed kernel);
     event RoninProviderSet(address indexed provider);
@@ -76,8 +85,8 @@ contract SenseiCoordinator {
     );
     event EpochJobFunded(uint256 indexed jobId, uint256 budget);
     event OpenEpochJobRejected(uint256 indexed jobId, bytes32 reason);
+    event Withdrawn(address indexed token, address indexed to, uint256 amount);
 
-    error NotOwner();
     error ZeroAddress();
     error BadEpoch();
     error BadChain();
@@ -90,10 +99,10 @@ contract SenseiCoordinator {
     error DuplicateRecord(uint256 existingJobId);
     error UnknownJob();
     error NotOpen();
-    error TokenCallFailed();
+    error KernelLocked();
+    error RenounceDisabled();
 
-    constructor(address kernel_, address roninProvider_, address meshukaEvaluator_) {
-        owner = msg.sender;
+    constructor(address kernel_, address roninProvider_, address meshukaEvaluator_) Ownable(msg.sender) {
         if (kernel_ != address(0)) {
             kernel = IERC8183Client(kernel_);
             emit KernelSet(kernel_);
@@ -108,12 +117,20 @@ contract SenseiCoordinator {
         }
     }
 
-    modifier onlyOwner() {
-        if (msg.sender != owner) revert NotOwner();
-        _;
+    /// @dev Without an owner the tokens held here would be stuck, so renouncing is off.
+    function renounceOwnership() public view override onlyOwner {
+        revert RenounceDisabled();
+    }
+
+    /// @notice Take tokens out of Sensei, such as refunds from rejected or expired jobs.
+    function withdraw(IERC20 token, address to, uint256 amount) external onlyOwner {
+        if (to == address(0)) revert ZeroAddress();
+        token.safeTransfer(to, amount);
+        emit Withdrawn(address(token), to, amount);
     }
 
     function setKernel(address kernel_) external onlyOwner {
+        if (kernelLocked) revert KernelLocked();
         if (kernel_ == address(0)) revert ZeroAddress();
         kernel = IERC8183Client(kernel_);
         emit KernelSet(kernel_);
@@ -138,7 +155,7 @@ contract SenseiCoordinator {
 
     function setPaymentToken(address token) external onlyOwner {
         if (token == address(0)) revert ZeroAddress();
-        paymentToken = ISenseiPaymentToken(token);
+        paymentToken = IERC20(token);
         emit PaymentTokenSet(token);
     }
 
@@ -149,7 +166,8 @@ contract SenseiCoordinator {
 
     /// @notice Open an ERC-8183 job for one Ronin epoch record with an explicit expiry.
     /// @dev Epochs are 1 through 6. Chains are Base, Monad, and BNB Chain.
-    ///      The same epoch, chain, and record hash can be opened only once.
+    ///      The same epoch, chain, and record hash can have one live or completed job.
+    ///      It can be opened again only after that job was rejected or expired.
     function openEpochJob(uint256 epoch, uint256 chainId, bytes32 recordHash, uint256 expiredAt)
         external
         returns (uint256 jobId)
@@ -171,7 +189,12 @@ contract SenseiCoordinator {
 
         bytes32 key = recordKey(epoch, chainId, recordHash);
         uint256 existing = jobForRecord[key];
-        if (existing != 0) revert DuplicateRecord(existing);
+        if (existing != 0) {
+            IERC8183Client.JobStatus status = kernel.getJob(existing).status;
+            if (status != IERC8183Client.JobStatus.Rejected && status != IERC8183Client.JobStatus.Expired) {
+                revert DuplicateRecord(existing);
+            }
+        }
 
         jobId = kernel.createJob(
             roninProvider,
@@ -188,6 +211,7 @@ contract SenseiCoordinator {
             jobHook
         );
 
+        kernelLocked = true;
         jobForRecord[key] = jobId;
         _epochJobs[jobId] = EpochJob({
             jobId: jobId,
@@ -205,14 +229,13 @@ contract SenseiCoordinator {
 
     /// @notice As the job client, set the budget and fund an Open epoch job.
     /// @dev The escrow token is pulled from Sensei, so Sensei must hold it.
-    ///      Only the mock USDC is used for this, and only inside tests.
     function fundEpochJob(uint256 jobId, uint256 budget) external onlyOwner {
         if (_epochJobs[jobId].jobId == 0) revert UnknownJob();
         if (address(paymentToken) == address(0)) revert PaymentTokenUnset();
         if (budget == 0) revert ZeroBudget();
 
         kernel.setBudget(jobId, budget, "");
-        if (!paymentToken.approve(address(kernel), budget)) revert TokenCallFailed();
+        paymentToken.forceApprove(address(kernel), budget);
         kernel.fund(jobId, budget, "");
         emit EpochJobFunded(jobId, budget);
     }
@@ -236,6 +259,12 @@ contract SenseiCoordinator {
     function jobStatus(uint256 jobId) external view returns (IERC8183Client.JobStatus) {
         if (_epochJobs[jobId].jobId == 0) revert UnknownJob();
         return kernel.getJob(jobId).status;
+    }
+
+    /// @notice The record hash Ronin must submit for a job. Meshuka's verdict hook enforces it.
+    function expectedDeliverable(uint256 jobId) external view returns (bytes32) {
+        if (_epochJobs[jobId].jobId == 0) revert UnknownJob();
+        return _epochJobs[jobId].recordHash;
     }
 
     /// @notice True when the kernel job carries the epoch-record hash Sensei expected.

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
+import {Ownable, Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
+import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
+import {SignatureChecker} from "@openzeppelin/contracts/utils/cryptography/SignatureChecker.sol";
 import {IERC8183} from "./interfaces/IERC8183.sol";
 
 /// @title MeshukaEvaluator
@@ -17,18 +20,22 @@ import {IERC8183} from "./interfaces/IERC8183.sol";
 ///         an identity NFT.
 ///
 /// Verdict rules encoded here:
-/// - Claims are EIP-712 signed by the configured server signer. The caller
-///   cannot supply a price, balance, or decision that differs from the signature.
+/// - Claims are EIP-712 signed by the configured server signer, which may be a key
+///   or an ERC-1271 contract such as a Safe. The signing domain is readable through
+///   ERC-5267 (`eip712Domain`). The caller cannot supply a price, balance, or decision that differs from the signature.
+/// - A signed "complete" either completes the job or reverts. Only a signed "reject"
+///   rejects it, so a rule that fails today never destroys a payout that is still due.
+/// - The signed micro-USDC amount must equal the escrowed budget that will be paid.
 /// - Nonces and idempotency keys are single-use.
 /// - 1 Silver = 5000 micro-USDC. The golden_cases.lua drift value of 1000
 ///   micro-USDC is rejected.
 /// - Silver amounts are whole units. micro-USDC must equal silver * 5000.
-/// - Fee cap is 500 bps.
+/// - Fee cap is 500 bps. feeBps is only checked: no fee is taken from the escrow.
 /// - A real-world cash-out is capped at 20,000 Silver per player per UTC day.
 /// - The underground broker is in-game cash only and cannot settle in the real world.
 /// - Base mainnet (8453), Ethereum mainnet (1), Base Sepolia (84532), and local
 ///   Foundry chain (31337) are allowed. Signed chainId must match block.chainid.
-contract MeshukaEvaluator {
+contract MeshukaEvaluator is Ownable2Step, EIP712 {
     uint256 public constant MICRO_USDC_PER_SILVER = 5000;
     uint256 public constant GOLDEN_CASES_DRIFT_MICRO_USDC = 1000;
     uint256 public constant MAX_FEE_BPS = 500;
@@ -54,8 +61,6 @@ contract MeshukaEvaluator {
     bytes32 public constant VERDICT_TYPEHASH = keccak256(
         "Verdict(address kernel,uint256 jobId,bytes32 deliverable,uint8 decision,address player,uint256 silverAmount,uint256 microUsdcPerSilver,uint256 microUsdcAmount,uint16 feeBps,uint8 channel,uint8 settlement,uint256 nonce,bytes32 idempotencyKey,uint256 expiry,uint256 chainId)"
     );
-    bytes32 private constant DOMAIN_TYPEHASH =
-        keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
 
     struct Verdict {
         address kernel;
@@ -76,7 +81,6 @@ contract MeshukaEvaluator {
     }
 
     IERC8183 public immutable kernel;
-    address public owner;
     address public serverSigner;
 
     mapping(uint256 => uint8) public jobVerdict;
@@ -87,29 +91,27 @@ contract MeshukaEvaluator {
 
     event ServerSignerUpdated(address indexed previousSigner, address indexed newSigner);
     event VerdictRecorded(uint256 indexed jobId, uint8 verdict, bytes32 verdictHash, bytes32 reason);
-    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
 
-    error NotOwner();
     error ZeroAddress();
     error BadSignature();
     error ExpiredVerdict();
     error WrongKernel();
     error WrongChain();
+    error UnsupportedChain();
     error Replay();
     error DeliverableMismatch();
     error NotEvaluator();
     error WrongStatus();
     error AlreadyEvaluated();
+    error PolicyViolation();
+    error AmountMismatch(uint256 budget, uint256 signedAmount);
+    error DailyCapExceeded(uint256 remainingSilver);
+    error RenounceDisabled();
 
-    modifier onlyOwner() {
-        if (msg.sender != owner) revert NotOwner();
-        _;
-    }
-
-    constructor(IERC8183 kernel_, address serverSigner_) {
+    constructor(IERC8183 kernel_, address serverSigner_) Ownable(msg.sender) EIP712("MeshukaVerdict", "1") {
+        _requireSupportedChain();
         if (address(kernel_) == address(0) || serverSigner_ == address(0)) revert ZeroAddress();
         kernel = kernel_;
-        owner = msg.sender;
         serverSigner = serverSigner_;
     }
 
@@ -119,22 +121,13 @@ contract MeshukaEvaluator {
         serverSigner = newSigner;
     }
 
-    function transferOwnership(address newOwner) external onlyOwner {
-        if (newOwner == address(0)) revert ZeroAddress();
-        emit OwnershipTransferred(owner, newOwner);
-        owner = newOwner;
+    /// @dev Without an owner the signer could never be rotated, so renouncing is off.
+    function renounceOwnership() public view override onlyOwner {
+        revert RenounceDisabled();
     }
 
     function domainSeparator() public view returns (bytes32) {
-        return keccak256(
-            abi.encode(
-                DOMAIN_TYPEHASH,
-                keccak256(bytes("MeshukaVerdict")),
-                keccak256(bytes("1")),
-                block.chainid,
-                address(this)
-            )
-        );
+        return _domainSeparatorV4();
     }
 
     function hashVerdict(Verdict calldata v) public view returns (bytes32) {
@@ -158,21 +151,21 @@ contract MeshukaEvaluator {
                 v.chainId
             )
         );
-        return keccak256(abi.encodePacked("\x19\x01", domainSeparator(), structHash));
+        return _hashTypedDataV4(structHash);
     }
 
-    /// @notice Submit a server-signed verdict. On a passing complete decision the
-    ///         evaluator calls kernel.complete. On a signed reject, or a signed
-    ///         verdict that fails a security rule, the evaluator calls kernel.reject.
-    ///         Invalid signatures, replays, and wrong-chain claims revert and do
-    ///         not change the job.
+    /// @notice Submit a server-signed verdict. A signed complete that passes every rule
+    ///         calls kernel.complete; a signed reject calls kernel.reject. Anything else
+    ///         reverts, changes nothing, and does not use up the nonce, so the same
+    ///         verdict can be sent again (for example after the daily cap resets).
     function evaluate(Verdict calldata v, bytes calldata signature) external returns (uint8 verdict) {
+        _requireSupportedChain();
         if (v.chainId != block.chainid) revert WrongChain();
         if (v.kernel != address(kernel)) revert WrongKernel();
         if (block.timestamp > v.expiry) revert ExpiredVerdict();
 
         bytes32 digest = hashVerdict(v);
-        if (_recover(digest, signature) != serverSigner) revert BadSignature();
+        if (!SignatureChecker.isValidSignatureNowCalldata(serverSigner, digest, signature)) revert BadSignature();
 
         if (nonceUsed[v.nonce] || idempotencyUsed[v.idempotencyKey]) revert Replay();
 
@@ -188,15 +181,11 @@ contract MeshukaEvaluator {
         nonceUsed[v.nonce] = true;
         idempotencyUsed[v.idempotencyKey] = true;
 
-        bool policyOk = _policyPasses(v);
-        bool wantsComplete = v.decision == DECISION_COMPLETE && policyOk;
-
-        if (wantsComplete && !submitted) revert WrongStatus();
-
-        if (wantsComplete) {
+        if (v.decision == DECISION_COMPLETE) {
+            if (!submitted) revert WrongStatus();
+            _checkPolicy(v, job.budget);
             if (v.settlement == SETTLEMENT_REAL_WORLD) {
-                uint256 day = block.timestamp / 1 days;
-                cashedOutSilver[v.player][day] += v.silverAmount;
+                cashedOutSilver[v.player][block.timestamp / 1 days] += v.silverAmount;
             }
             jobVerdict[v.jobId] = VERDICT_COMPLETE;
             jobVerdictHash[v.jobId] = digest;
@@ -204,6 +193,7 @@ contract MeshukaEvaluator {
             kernel.complete(v.jobId, digest, "");
             return VERDICT_COMPLETE;
         }
+        if (v.decision != DECISION_REJECT) revert PolicyViolation();
 
         jobVerdict[v.jobId] = VERDICT_REJECT;
         jobVerdictHash[v.jobId] = digest;
@@ -224,47 +214,29 @@ contract MeshukaEvaluator {
         return cashedOutSilver[player][timestamp / 1 days];
     }
 
-    function _policyPasses(Verdict calldata v) internal view returns (bool) {
-        if (v.decision != DECISION_COMPLETE && v.decision != DECISION_REJECT) return false;
-        if (v.decision == DECISION_REJECT) return true;
-
-        if (v.microUsdcPerSilver != MICRO_USDC_PER_SILVER) return false;
-        if (v.microUsdcPerSilver == GOLDEN_CASES_DRIFT_MICRO_USDC) return false;
-        if (v.silverAmount > type(uint256).max / MICRO_USDC_PER_SILVER) return false;
-        if (v.microUsdcAmount != v.silverAmount * MICRO_USDC_PER_SILVER) return false;
-        if (v.feeBps > MAX_FEE_BPS) return false;
-        if (v.channel != CHANNEL_STANDARD && v.channel != CHANNEL_BROKER) return false;
-        if (v.settlement != SETTLEMENT_IN_GAME && v.settlement != SETTLEMENT_REAL_WORLD) return false;
-        if (v.channel == CHANNEL_BROKER && v.settlement == SETTLEMENT_REAL_WORLD) return false;
+    /// @dev Rules for a signed complete. Reverts on the first one that fails.
+    function _checkPolicy(Verdict calldata v, uint256 budget) internal view {
+        if (v.microUsdcPerSilver != MICRO_USDC_PER_SILVER) revert PolicyViolation();
+        if (v.silverAmount > type(uint256).max / MICRO_USDC_PER_SILVER) revert PolicyViolation();
+        if (v.microUsdcAmount != v.silverAmount * MICRO_USDC_PER_SILVER) revert PolicyViolation();
+        if (v.feeBps > MAX_FEE_BPS) revert PolicyViolation();
+        if (v.channel != CHANNEL_STANDARD && v.channel != CHANNEL_BROKER) revert PolicyViolation();
+        if (v.settlement != SETTLEMENT_IN_GAME && v.settlement != SETTLEMENT_REAL_WORLD) revert PolicyViolation();
+        if (v.channel == CHANNEL_BROKER && v.settlement == SETTLEMENT_REAL_WORLD) revert PolicyViolation();
+        if (v.microUsdcAmount != budget) revert AmountMismatch(budget, v.microUsdcAmount);
 
         if (v.settlement == SETTLEMENT_REAL_WORLD) {
-            if (v.player == address(0)) return false;
-            uint256 day = block.timestamp / 1 days;
-            uint256 already = cashedOutSilver[v.player][day];
-            if (v.silverAmount > PLAYER_DAILY_CASHOUT_CAP_SILVER) return false;
-            if (already > PLAYER_DAILY_CASHOUT_CAP_SILVER - v.silverAmount) return false;
+            if (v.player == address(0)) revert PolicyViolation();
+            uint256 remaining = PLAYER_DAILY_CASHOUT_CAP_SILVER - cashedOutSilver[v.player][block.timestamp / 1 days];
+            if (v.silverAmount > remaining) revert DailyCapExceeded(remaining);
         }
-        return true;
     }
 
-    function _recover(bytes32 digest, bytes calldata signature) internal pure returns (address) {
-        if (signature.length != 65) revert BadSignature();
-        bytes32 r;
-        bytes32 s;
-        uint8 vv;
-        assembly {
-            r := calldataload(signature.offset)
-            s := calldataload(add(signature.offset, 32))
-            vv := byte(0, calldataload(add(signature.offset, 64)))
-        }
-        if (vv < 27) vv += 27;
-        if (vv != 27 && vv != 28) revert BadSignature();
-        // Reject high-s malleability.
-        if (uint256(s) > 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0) {
-            revert BadSignature();
-        }
-        address signer = ecrecover(digest, vv, r, s);
-        if (signer == address(0)) revert BadSignature();
-        return signer;
+    function _requireSupportedChain() internal view {
+        uint256 id = block.chainid;
+        if (
+            id != BASE_MAINNET_CHAIN_ID && id != BASE_SEPOLIA_CHAIN_ID && id != ETHEREUM_MAINNET_CHAIN_ID
+                && id != LOCAL_FOUNDRY_CHAIN_ID
+        ) revert UnsupportedChain();
     }
 }
