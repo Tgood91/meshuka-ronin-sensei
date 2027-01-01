@@ -355,6 +355,26 @@ contract SenseiCoordinatorTest is Test {
         sensei.fundEpochJob(jobId, MAX_BUDGET + 1);
     }
 
+    function test_fundRefusesBudgetThatIsNotWholeSilver() public {
+        usdc.mint(address(sensei), BUDGET * 10);
+        vm.startPrank(operator);
+        uint256 jobId = sensei.openEpochJob(1, 8453, RECORD);
+
+        uint256[4] memory bad = [uint256(1), 4_999, 5_001, 5_551_234];
+        for (uint256 i; i < bad.length; i++) {
+            vm.expectRevert(abi.encodeWithSelector(SenseiCoordinator.BudgetNotWholeSilver.selector, bad[i], 5_000));
+            sensei.fundEpochJob(jobId, bad[i]);
+        }
+        assertEq(uint256(kernel.getJob(jobId).status), uint256(IERC8183.JobStatus.Open));
+        assertEq(usdc.balanceOf(address(kernel)), 0);
+
+        // The same job can still be funded with the smallest valid budget, 1 Silver.
+        sensei.fundEpochJob(jobId, 5_000);
+        vm.stopPrank();
+        assertEq(uint256(kernel.getJob(jobId).status), uint256(IERC8183.JobStatus.Funded));
+        assertEq(usdc.balanceOf(address(kernel)), 5_000);
+    }
+
     function test_unknownJobReverts() public {
         vm.expectRevert(SenseiCoordinator.UnknownJob.selector);
         sensei.getEpochJob(99);

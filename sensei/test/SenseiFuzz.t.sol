@@ -87,9 +87,12 @@ contract SenseiFuzzTest is SenseiFixture {
         _newSensei(value);
     }
 
-    function testFuzz_fundMovesExactBudgetAndClearsAllowance(uint256 budget, uint256 cap, uint256 held) public {
+    function testFuzz_fundMovesExactBudgetAndClearsAllowance(uint256 budget, uint256 cap, uint256 held, bool whole)
+        public
+    {
         cap = bound(cap, 1, LIMIT);
         budget = bound(budget, 0, cap * 2);
+        if (whole) budget -= budget % 5_000; // otherwise almost no run would reach a valid budget
         held = bound(held, 0, cap * 3);
         vm.prank(ADMIN);
         sensei.setMaxBudget(cap);
@@ -97,11 +100,13 @@ contract SenseiFuzzTest is SenseiFixture {
         vm.startPrank(OPERATOR);
         uint256 id = sensei.openEpochJob(1, 8453, "record");
 
-        bool ok = budget != 0 && budget <= cap && budget <= held;
+        bool ok = budget != 0 && budget <= cap && budget % 5_000 == 0 && budget <= held;
         if (budget == 0) {
             vm.expectRevert(SenseiCoordinator.ZeroBudget.selector);
         } else if (budget > cap) {
             vm.expectRevert(abi.encodeWithSelector(SenseiCoordinator.ExceedsMaxBudget.selector, budget, cap));
+        } else if (budget % 5_000 != 0) {
+            vm.expectRevert(abi.encodeWithSelector(SenseiCoordinator.BudgetNotWholeSilver.selector, budget, 5_000));
         } else if (!ok) {
             vm.expectRevert();
         }
@@ -231,8 +236,8 @@ contract SenseiHandler is SenseiFixture {
         uint256 max = sensei.maxBudget();
         uint256 held = usdc.balanceOf(address(sensei));
         if (held < max) max = held;
-        if (id == 0 || max == 0 || block.timestamp >= kernel.getJob(id).expiredAt) return;
-        budget = bound(budget, 1, max);
+        if (id == 0 || max < 5_000 || block.timestamp >= kernel.getJob(id).expiredAt) return;
+        budget = bound(budget / 5_000, 1, max / 5_000) * 5_000;
         vm.prank(OPERATOR);
         sensei.fundEpochJob(id, budget);
     }
@@ -331,6 +336,7 @@ contract SenseiInvariantTest is SenseiFixture {
         for (uint256 i = 1; i <= kernel.jobCounter(); i++) {
             IERC8183.Job memory job = kernel.getJob(i);
             assertLe(job.budget, LIMIT);
+            assertEq(job.budget % 5_000, 0);
             if (job.status == IERC8183.JobStatus.Funded || job.status == IERC8183.JobStatus.Submitted) {
                 live += job.budget;
             } else if (job.status == IERC8183.JobStatus.Completed) {

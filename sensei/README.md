@@ -12,7 +12,7 @@ Sensei is not an ERC-8004 identity NFT. Swaps and broadcasts stay disabled.
 
 1. The owner configures the kernel, the Ronin provider, and the Meshuka evaluator (`setKernel`, `setRoninProvider`, `setMeshukaEvaluator`), or passes them to the constructor.
 2. The owner calls `openEpochJob(epoch, chainId, recordHash)`. Sensei calls `createJob(ronin, meshuka, expiredAt, description, hook)` on the kernel, so the kernel records Sensei as the client. Sensei stores the expected epoch, chain id, and record hash for that job id.
-3. The owner calls `fundEpochJob(jobId, budget)`. Sensei, as the client, sets the budget and funds the job. The escrow token is pulled from Sensei.
+3. The operator calls `fundEpochJob(jobId, budget)`. Sensei, as the client, sets the budget and funds the job. The escrow token is pulled from Sensei. The budget must be a multiple of 5,000 micro-USDC (1 Silver) and at most `maxBudget`.
 4. Ronin calls `submit(jobId, deliverable, "")` on the kernel. `deliverableMatches(jobId)` reports whether the submitted deliverable equals the record hash Sensei stored. Meshuka's verdict hook reads `expectedDeliverable(jobId)` and refuses any other record.
 5. Meshuka completes or rejects the submitted job. Sensei has no function that calls `complete`. `rejectOpenEpochJob` lets Sensei, as the client, reject a job only while it is still Open, which matches the kernel rule. Once a job is Funded or Submitted it reverts with `NotOpen`.
 

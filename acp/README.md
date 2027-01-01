@@ -26,6 +26,7 @@ This does not work for jobs judged by the deployed `MeshukaEvaluator`: it only j
 ## Things to know
 
 - **Do not fund a job that names this `MeshukaEvaluator` unless you are Sensei.** The kernel accepts the money, but the evaluator can neither complete nor reject the job, so the budget stays locked until the job expires.
+- **Job budgets must be whole Silver.** `fundEpochJob` refuses any amount that is not a multiple of `5000` micro-USDC (`BudgetNotWholeSilver`), because Meshuka could never approve it for payout.
 - **Refunds can come later than ERC-8183 describes.** A submitted job always gets 24 hours of review from submission, so `claimRefund` may open up to 24 hours after `expiredAt`. Read `evaluationDeadline(jobId)` for the exact time.
 - **Finished work can go unpaid when a daily cap is used up.** The verdict has to wait for the next UTC day, and a job submitted just after midnight may reach its refund deadline seconds after the cap resets. Six epochs on three chains is 18 jobs a day, so what fits depends on the player the server names in each verdict:
   - **Same player on every job:** they share that player's 100 USDC a day, so keep `MAX_BUDGET` at `5555000` (5.555 USDC) or less.
