@@ -373,7 +373,7 @@ contract AcpIntegrationTest is Test {
     }
 
     function testFuzz_claimRefundAfterExpiryAlwaysReturnsEscrow(uint256 budget, uint256 extraDelay) public {
-        budget = bound(budget, 1, MAX_BUDGET);
+        budget = bound(budget, 1, MAX_BUDGET / 5_000) * 5_000; // Sensei funds whole Silver only
         extraDelay = bound(extraDelay, 0, 365 days);
 
         bytes32 recordHash = keccak256(abi.encode("expire", budget, extraDelay));

@@ -199,6 +199,17 @@ contract AcpStandardsTest is Test {
         evaluator.evaluate(over, overSig);
     }
 
+    /// @dev Sensei keeps its own copy of the price, so the two must never drift apart.
+    function test_senseiBudgetStepIsOneSilverAndCanBePaid() public {
+        uint256 step = sensei.BUDGET_STEP();
+        assertEq(step, evaluator.MICRO_USDC_PER_SILVER());
+
+        uint256 id = _submittedEpochJob(1, 8453, "one silver", step);
+        (MeshukaEvaluator.Verdict memory v, bytes memory sig) = _signed(id, 1, step);
+        evaluator.evaluate(v, sig);
+        assertEq(usdc.balanceOf(ronin), step);
+    }
+
     function _submittedEpochJob(uint256 epoch, uint256 chain, bytes32 record, uint256 budget)
         internal
         returns (uint256 id)

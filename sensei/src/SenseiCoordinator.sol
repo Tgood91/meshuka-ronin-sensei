@@ -56,6 +56,8 @@ contract SenseiCoordinator is Ownable2Step {
     uint256 public constant MAX_JOB_DURATION = 7 days;
     /// @notice Highest per-job budget the owner can ever allow: 100 USDC (6 decimals).
     uint256 public constant MAX_ALLOWED_BUDGET = 100_000_000;
+    /// @notice Job budgets must be a multiple of this: 5,000 micro-USDC, the price of 1 Silver.
+    uint256 public constant BUDGET_STEP = 5_000;
 
     bool public constant SWAPS_ENABLED = false;
     bool public constant BROADCAST_ENABLED = false;
@@ -105,6 +107,7 @@ contract SenseiCoordinator is Ownable2Step {
     error ZeroBudget();
     error ExceedsMaxBudget(uint256 budget, uint256 maxBudget);
     error MaxBudgetTooHigh(uint256 requested, uint256 allowed);
+    error BudgetNotWholeSilver(uint256 budget, uint256 step);
     error RetiredProvider();
     error DuplicateRecord(uint256 existingJobId);
     error UnknownJob();
@@ -271,11 +274,14 @@ contract SenseiCoordinator is Ownable2Step {
 
     /// @notice As the job client, set the budget and fund an Open epoch job from the coordinator float.
     /// @dev Approves exactly `budget` via SafeERC20.forceApprove and clears allowance to 0 in the same tx.
+    ///      Meshuka pays whole Silver only, so it could never approve a budget that is not a multiple
+    ///      of BUDGET_STEP. Such a budget is refused here, before any USDC moves.
     function fundEpochJob(uint256 jobId, uint256 budget) external onlyOperator {
         EpochJob storage epochJob = _epochJobs[jobId];
         if (epochJob.jobId == 0) revert UnknownJob();
         if (budget == 0) revert ZeroBudget();
         if (budget > maxBudget) revert ExceedsMaxBudget(budget, maxBudget);
+        if (budget % BUDGET_STEP != 0) revert BudgetNotWholeSilver(budget, BUDGET_STEP);
         if (epochJob.provider != roninProvider) revert RetiredProvider();
 
         kernel.setBudget(jobId, budget, "");

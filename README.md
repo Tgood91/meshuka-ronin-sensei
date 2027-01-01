@@ -80,7 +80,7 @@ The local kernel uses these statuses, in this order:
 
 2. Open the job. The owner calls `openEpochJob(epoch, chainId, recordHash)`. The default expiry is one day after the call. `openEpochJob(epoch, chainId, recordHash, expiredAt)` sets an explicit expiry. Sensei calls `createJob(ronin, meshuka, expiredAt, description, hook)`. The new job starts Open, with Sensei as client, Ronin as provider, and Meshuka as evaluator.
 
-3. Fund the job. The owner calls `fundEpochJob(jobId, budget)`. Sensei, as the client, calls `setBudget` and then `fund`. The escrow token is pulled from Sensei, so Sensei must already hold the budget and must have a payment token set. The budget must be nonzero. Funding moves the job from Open to Funded.
+3. Fund the job. The operator calls `fundEpochJob(jobId, budget)`. Sensei, as the client, calls `setBudget` and then `fund`. The escrow token is pulled from Sensei, so Sensei must already hold the budget. The budget must be a multiple of 5,000 micro-USDC (1 Silver), because Meshuka pays whole Silver only, and at most `maxBudget`. Funding moves the job from Open to Funded.
 
 4. Submit the record. Ronin, and only the provider, calls `submit(jobId, deliverable, "")` on the kernel. That moves the job from Funded to Submitted. `deliverableMatches(jobId)` is true when the submitted deliverable equals the record hash Sensei stored. With Meshuka's verdict hook attached, a wrong record cannot be submitted at all: the call reverts with `WrongRecord` and Ronin can send the right one. Without the hook a mismatch is only reported.
 
@@ -105,7 +105,7 @@ Refunds from rejected and expired jobs return to the Sensei contract. The owner 
 
 The duplicate key is `keccak256(abi.encode(epoch, chainId, recordHash))`, exposed as `recordKey`. A different record hash for the same epoch and chain is allowed. The same record can be opened again after its job was rejected or expired.
 
-`fundEpochJob` reverts when the job id is not one Sensei opened (`UnknownJob`), the payment token is unset (`PaymentTokenUnset`), or the budget is zero (`ZeroBudget`).
+`fundEpochJob` reverts when the job id is not one Sensei opened (`UnknownJob`), the budget is zero (`ZeroBudget`), above the cap (`ExceedsMaxBudget`) or not a multiple of 5,000 micro-USDC (`BudgetNotWholeSilver`), or the job was opened for a provider that has since been replaced (`RetiredProvider`).
 
 ## Reading a job
 
@@ -250,9 +250,9 @@ From each project folder:
 forge test
 ```
 
-Sensei's suite has 33 tests, including fuzz tests and an invariant test that every USDC is accounted for. They cover job creation with the three roles, funding, Ronin submitting the record, a mismatched deliverable, provider-only submission, Sensei's inability to complete or reject a submitted or funded job, rejection while Open, evaluator completion and rejection, bad epoch, bad chain, empty record, unset roles, duplicates, owner-only calls, funding checks, unknown jobs, withdrawals, two-step ownership, reopening a record, and the fixed kernel.
+Sensei's suite has 34 tests, including fuzz tests and an invariant test that every USDC is accounted for. They cover job creation with the three roles, funding, Ronin submitting the record, a mismatched deliverable, provider-only submission, Sensei's inability to complete or reject a submitted or funded job, rejection while Open, evaluator completion and rejection, bad epoch, bad chain, empty record, unset roles, duplicates, owner-only calls, funding checks, unknown jobs, withdrawals, two-step ownership, reopening a record, and the fixed kernel.
 
-Meshuka has 44 tests, Ronin has 38, and `acp` has 27, including an invariant test that the kernel always holds exactly the budgets of its live jobs.
+Meshuka has 44 tests, Ronin has 38, and `acp` has 28, including an invariant test that the kernel always holds exactly the budgets of its live jobs.
 
 ## License
 
